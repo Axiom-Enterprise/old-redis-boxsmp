@@ -1,0 +1,146 @@
+package com.boxsmp.plugin;
+
+import com.boxsmp.api.repository.BoxRepository;
+import com.boxsmp.persistence.RepositoryFactory;
+import com.boxsmp.plugin.box.BoxAllocator;
+import com.boxsmp.plugin.box.BoxService;
+import com.boxsmp.plugin.box.BoxStore;
+import com.boxsmp.plugin.command.BoxAdminCommand;
+import com.boxsmp.plugin.command.BoxCommand;
+import com.boxsmp.plugin.command.HomeCommands;
+import com.boxsmp.plugin.config.Messages;
+import com.boxsmp.plugin.config.PluginConfig;
+import com.boxsmp.plugin.economy.EconomyHook;
+import com.boxsmp.plugin.gui.GuiContext;
+import com.boxsmp.plugin.gui.GuiListener;
+import com.boxsmp.plugin.invite.InviteService;
+import com.boxsmp.plugin.placeholder.BoxPlaceholders;
+import com.boxsmp.plugin.region.BypassService;
+import com.boxsmp.plugin.region.PlayerSessionListener;
+import com.boxsmp.plugin.region.ProtectionListener;
+import com.boxsmp.plugin.util.Sync;
+import com.boxsmp.plugin.world.BorderService;
+import com.boxsmp.plugin.world.TerrainService;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public final class BoxSmpPlugin extends JavaPlugin {
+
+    private PluginConfig config;
+    private Messages messages;
+    private ExecutorService storageExecutor;
+    private BoxRepository repository;
+    private BoxStore store;
+    private InviteService invites;
+    private EconomyHook economy;
+
+    @Override
+    public void onEnable() {
+        this.config = new PluginConfig(this);
+        this.messages = new Messages(this);
+        this.storageExecutor = newStorageExecutor(config.storageThreads());
+
+        this.repository = RepositoryFactory.create(config.storageSettings(), storageExecutor);
+        try {
+            repository.initialize().join();
+        } catch (Exception e) {
+            getLogger().severe("Failed to initialise storage: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        BoxAllocator allocator = new BoxAllocator(config);
+        this.store = new BoxStore(repository, allocator.grid());
+        store.loadAll().join();
+        getLogger().info("Loaded " + store.size() + " boxes.");
+
+        Sync sync = new Sync(this);
+        TerrainService terrain = new TerrainService(this, config);
+        BorderService borders = new BorderService();
+        this.economy = new EconomyHook();
+        economy.setup(this);
+        this.invites = new InviteService(config.inviteExpirySeconds());
+        BypassService bypass = new BypassService();
+
+        BoxService boxService = new BoxService(this, config, store, allocator, terrain,
+                borders, economy, invites, messages, sync);
+        GuiContext gui = new GuiContext(this, boxService, messages);
+
+        registerListeners(store, bypass, invites, boxService);
+        registerCommands(boxService, gui, store, bypass, sync);
+        registerPlaceholders();
+
+        getServer().getScheduler().runTaskTimer(this, invites::sweep, 600L, 600L);
+
+        getLogger().info("BoxSMP enabled (storage=" + config.storageSettings().type() + ").");
+    }
+
+    @Override
+    public void onDisable() {
+        if (repository != null) {
+            repository.close();
+        }
+        if (storageExecutor != null) {
+            storageExecutor.shutdown();
+            try {
+                if (!storageExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+                    storageExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void registerListeners(BoxStore store, BypassService bypass,
+                                   InviteService invites, BoxService boxService) {
+        var pm = getServer().getPluginManager();
+        pm.registerEvents(new GuiListener(), this);
+        pm.registerEvents(new ProtectionListener(store, bypass, messages), this);
+        pm.registerEvents(new PlayerSessionListener(bypass, invites), this);
+    }
+
+    private void registerCommands(BoxService boxService, GuiContext gui, BoxStore store,
+                                  BypassService bypass, Sync sync) {
+        BoxCommand boxCommand = new BoxCommand(boxService, messages, gui);
+        getCommand("box").setExecutor(boxCommand);
+        getCommand("box").setTabCompleter(boxCommand);
+
+        BoxAdminCommand adminCommand = new BoxAdminCommand(boxService, store, messages, bypass, sync, () -> {
+            config.reload();
+            messages.reload();
+        });
+        getCommand("boxadmin").setExecutor(adminCommand);
+        getCommand("boxadmin").setTabCompleter(adminCommand);
+
+        HomeCommands homeCommands = new HomeCommands(boxService, messages);
+        getCommand("sethome").setExecutor(homeCommands);
+        getCommand("home").setExecutor(homeCommands);
+    }
+
+    private void registerPlaceholders() {
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            new BoxPlaceholders(store, getPluginMeta().getVersion()).register();
+            getLogger().info("Registered PlaceholderAPI expansion 'boxsmp'.");
+        }
+    }
+
+    private ExecutorService newStorageExecutor(int threads) {
+        ThreadFactory factory = new ThreadFactory() {
+            private final AtomicInteger counter = new AtomicInteger();
+
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread thread = new Thread(r, "BoxSMP-Storage-" + counter.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
+            }
+        };
+        return Executors.newFixedThreadPool(threads, factory);
+    }
+}

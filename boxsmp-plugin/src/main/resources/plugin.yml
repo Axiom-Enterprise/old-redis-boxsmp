@@ -1,0 +1,56 @@
+name: BoxSMP
+version: '${version}'
+main: com.boxsmp.plugin.BoxSmpPlugin
+api-version: '1.21'
+author: Carlo Maria Cardí
+description: High-performance, async box/island core for SMP servers.
+softdepend: [PlaceholderAPI, Vault]
+
+commands:
+  box:
+    description: Open the box menu and manage your box.
+    usage: /box
+    aliases: [boxsmp, chunk, island, is, rtp, area]
+  boxadmin:
+    description: Administrative box management.
+    usage: /boxadmin <action>
+    permission: boxsmp.admin
+  sethome:
+    description: Set your box home.
+    usage: /sethome
+  home:
+    description: Teleport to your box home.
+    usage: /home
+
+permissions:
+  boxsmp.use:
+    description: Allows base usage of the box system.
+    default: true
+  boxsmp.admin:
+    description: Grants every administrative box permission.
+    default: op
+    children:
+      boxsmp.admin.expand: true
+      boxsmp.admin.collapse: true
+      boxsmp.admin.delete: true
+      boxsmp.admin.reset: true
+      boxsmp.admin.info: true
+      boxsmp.admin.bypass: true
+      boxsmp.admin.tp: true
+      boxsmp.admin.reload: true
+  boxsmp.admin.expand:
+    default: op
+  boxsmp.admin.collapse:
+    default: op
+  boxsmp.admin.delete:
+    default: op
+  boxsmp.admin.reset:
+    default: op
+  boxsmp.admin.info:
+    default: op
+  boxsmp.admin.bypass:
+    default: op
+  boxsmp.admin.tp:
+    default: op
+  boxsmp.admin.reload:
+    default: op

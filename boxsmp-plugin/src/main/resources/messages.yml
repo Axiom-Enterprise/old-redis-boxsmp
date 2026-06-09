@@ -1,0 +1,81 @@
+prefix: "&8[&bBox&3SMP&8] &r"
+
+general:
+  no-permission: "&cYou do not have permission to do that."
+  player-only: "&cThis command can only be used by players."
+  player-not-found: "&cPlayer &e{player}&c not found."
+  reloaded: "&aConfiguration reloaded."
+  loading: "&7Loading your box data..."
+
+box:
+  none: "&cYou do not own or belong to a box yet. Use &e/box&c to create one."
+  already-have: "&cYou already own or belong to a box."
+  created: "&aYour box &e{name}&a has been created! Use &e/box&a to manage it."
+  creating: "&7Searching for a free location and generating your box..."
+  disbanded: "&aYour box has been disbanded."
+  reset: "&aYour box has been reset to a fresh 4x4."
+  left: "&aYou left the box."
+  owner-cannot-leave: "&cYou are the owner — use disband or transfer instead."
+  teleported: "&aTeleported to the box."
+  not-member: "&cYou are not a member of any box."
+  home-not-set: "&cThe box home has not been set yet."
+  home-set: "&aBox home set."
+  home-teleported: "&aTeleported to box home."
+  banned-enter: "&cYou are banned from this box."
+  level: "&7Box level: &e{level}"
+  size: "&7Box size: &e{size}&7 ({blocks} blocks)"
+  clearing: "&7Clearing the box terrain in the background..."
+
+invite:
+  usage: "&cUsage: /box invite <player>"
+  sent: "&aInvited &e{player}&a to your box."
+  received: "&e{owner}&a invited you to box &e{name}&a. Use &e/box accept {name}&a or &e/box refuse {name}&a (expires in {seconds}s)."
+  target-has-box: "&eYou were invited to &6{name}&e, but you cannot accept: you are already in a box. Leave it first."
+  expired: "&cThat invite has expired or does not exist."
+  accepted: "&aYou joined box &e{name}&a."
+  refused: "&7Invite refused."
+  none: "&cYou have no pending invite from that box."
+
+team:
+  removed: "&aRemoved &e{player}&a from the box."
+  kept: "&7Kept &e{player}&7 in the box."
+  cannot-remove-owner: "&cYou cannot remove the owner."
+
+ban:
+  usage: "&cUsage: /box ban <player>"
+  banned: "&aBanned &e{player}&a from your box."
+  unbanned: "&aUnbanned &e{player}&a."
+  not-banned: "&cThat player is not banned."
+
+expand:
+  maxed: "&cYour box is already at the maximum size (202x202)."
+  no-money: "&cYou need &e{cost}&c to expand. You don't have enough."
+  success: "&aBox expanded to &e{size}&a (level &e{level}&a) for &e{cost}&a."
+  economy-missing: "&cEconomy is not available on this server."
+
+transfer:
+  usage: "&cUsage: /box transfer <player>"
+  not-member: "&cThat player must be a member of your box first."
+  done: "&aOwnership transferred to &e{player}&a."
+
+owner-only: "&cOnly the box owner can do that."
+
+top:
+  header: "&b&lBox Leaderboard"
+  line: "&7#{rank} &e{name} &7- owner &e{owner} &7- lvl &e{level} &7({size})"
+  empty: "&7No boxes have been created yet."
+
+admin:
+  usage: "&cUsage: /boxadmin <expand|collapse|delete|reset|info|bypass|tp|reload>"
+  box-not-found: "&cNo box found for &e{target}&c."
+  expanded: "&aExpanded &e{team}&a by &e{blocks}&a blocks."
+  collapsed: "&aCollapsed &e{team}&a by &e{blocks}&a blocks."
+  deleted: "&aDeleted box &e{team}&a."
+  reset: "&aReset box &e{team}&a."
+  bypass-on: "&aBox protection bypass enabled."
+  bypass-off: "&7Box protection bypass disabled."
+  teleported: "&aTeleported to &e{target}&a."
+  info: "&7Box &e{name}&7 | owner &e{owner}&7 | lvl &e{level}&7 | size &e{size}&7 | members &e{members}&7 | bans &e{bans}&7 | rank &e{rank}"
+
+protection:
+  denied: "&cYou cannot do that inside another player's box."

@@ -1,0 +1,43 @@
+storage:
+  type: SQLITE
+  file: "plugins/BoxSMP/boxsmp.db"
+  host: "127.0.0.1"
+  port: 3306
+  database: "boxsmp"
+  username: "boxsmp"
+  password: "changeme"
+  pool-size: 10
+  connection-timeout-ms: 10000
+  properties:
+    useSSL: "false"
+  mongo:
+    uri: "mongodb://127.0.0.1:27017"
+    collection: "boxes"
+  threads: 4
+
+box-world: "world"
+
+spawn-region:
+  world: "world"
+  min: { x: -511, y: -64, z: -508 }
+  max: { x: 705, y: 319, z: 257 }
+  safe-distance: 2000
+
+allocation:
+  spacing: 512
+  floor-y: 100
+  floor-material: GRASS_BLOCK
+
+economy:
+  enabled: true
+  base-cost: 1000.0
+  multiplier: 1.15
+
+invite:
+  expiry-seconds: 60
+
+region-clear:
+  blocks-per-tick: 20000
+
+leaderboard:
+  size: 10

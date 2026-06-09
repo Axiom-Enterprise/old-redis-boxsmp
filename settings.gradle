@@ -1,0 +1,14 @@
+rootProject.name = 'BoxSMP'
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+        maven { url = 'https://repo.extendedclip.com/releases/' }
+        maven { url = 'https://jitpack.io' }
+    }
+}
+
+include 'boxsmp-api'
+include 'boxsmp-persistence'
+include 'boxsmp-plugin'

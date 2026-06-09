@@ -1,0 +1,13 @@
+dependencies {
+    api project(':boxsmp-api')
+
+    api libs.hikari
+    api libs.driver.sqlite
+    api libs.driver.h2
+    api libs.driver.mysql
+    api libs.driver.mariadb
+    api libs.driver.postgresql
+    api libs.driver.mongodb
+
+    compileOnlyApi libs.annotations
+}

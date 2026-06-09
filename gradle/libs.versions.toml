@@ -1,0 +1,25 @@
+[versions]
+paper = "1.21.11-R0.1-SNAPSHOT"
+placeholderapi = "2.11.6"
+hikari = "6.2.1"
+sqlite = "3.47.1.0"
+h2 = "2.3.232"
+mysql = "9.1.0"
+mariadb = "3.5.1"
+postgresql = "42.7.4"
+mongodb = "5.2.1"
+caffeine = "3.1.8"
+annotations = "26.0.1"
+
+[libraries]
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+driver-sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+driver-h2 = { module = "com.h2database:h2", version.ref = "h2" }
+driver-mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
+driver-mariadb = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
+driver-postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+driver-mongodb = { module = "org.mongodb:mongodb-driver-sync", version.ref = "mongodb" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
+annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
