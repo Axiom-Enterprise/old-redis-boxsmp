@@ -127,7 +127,7 @@ public final class BoxService {
         Box box = owned.get();
         messages.send(player, "box.clearing");
 
-        Location spawn = Bukkit.getWorlds().get(0).getSpawnLocation();
+        Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
         box.members().forEach(m -> {
             Player member = Bukkit.getPlayer(m.playerId());
             if (member != null) {
@@ -175,7 +175,7 @@ public final class BoxService {
         store.save(box);
         borders.clear(player);
         if (insideBox(player, box)) {
-            player.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+            player.teleport(Bukkit.getWorlds().getFirst().getSpawnLocation());
         }
         messages.send(player, "box.left");
     }
@@ -197,7 +197,7 @@ public final class BoxService {
         if (member != null) {
             borders.clear(member);
             if (insideBox(member, box)) {
-                member.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+                member.teleport(Bukkit.getWorlds().getFirst().getSpawnLocation());
             }
         }
         messages.send(owner, "team.removed", "player", PlayerLookup.nameOf(target));
@@ -247,7 +247,7 @@ public final class BoxService {
             store.save(box);
             Player victim = Bukkit.getPlayer(target);
             if (victim != null && insideBox(victim, box)) {
-                victim.teleport(Bukkit.getWorlds().get(0).getSpawnLocation());
+                victim.teleport(Bukkit.getWorlds().getFirst().getSpawnLocation());
             }
             messages.send(owner, "ban.banned", "player", PlayerLookup.nameOf(target));
         });
@@ -389,7 +389,7 @@ public final class BoxService {
     }
 
     public void adminDelete(Box box) {
-        Location spawn = Bukkit.getWorlds().get(0).getSpawnLocation();
+        Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
         box.members().forEach(m -> {
             Player member = Bukkit.getPlayer(m.playerId());
             if (member != null) {
