@@ -4,6 +4,7 @@ import com.boxsmp.api.box.Box;
 import com.boxsmp.api.invite.BoxInvite;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +37,16 @@ public final class InviteService {
         return invites.values().stream()
                 .filter(i -> i.boxName().equalsIgnoreCase(boxName))
                 .findFirst();
+    }
+
+    public List<String> pendingNames(UUID target) {
+        Map<UUID, BoxInvite> invites = byTarget.get(target);
+        if (invites == null) {
+            return List.of();
+        }
+        Instant now = Instant.now();
+        invites.values().removeIf(i -> i.isExpired(now));
+        return invites.values().stream().map(BoxInvite::boxName).toList();
     }
 
     public void remove(UUID target, UUID boxId) {

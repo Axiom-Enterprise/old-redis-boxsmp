@@ -5,9 +5,8 @@ import com.boxsmp.persistence.RepositoryFactory;
 import com.boxsmp.plugin.box.BoxAllocator;
 import com.boxsmp.plugin.box.BoxService;
 import com.boxsmp.plugin.box.BoxStore;
-import com.boxsmp.plugin.command.BoxAdminCommand;
-import com.boxsmp.plugin.command.BoxCommand;
-import com.boxsmp.plugin.command.HomeCommands;
+import com.boxsmp.plugin.command.CommandRegistrar;
+import com.boxsmp.plugin.config.GuiConfig;
 import com.boxsmp.plugin.config.Messages;
 import com.boxsmp.plugin.config.PluginConfig;
 import com.boxsmp.plugin.economy.EconomyHook;
@@ -15,12 +14,16 @@ import com.boxsmp.plugin.gui.GuiContext;
 import com.boxsmp.plugin.gui.GuiListener;
 import com.boxsmp.plugin.invite.InviteService;
 import com.boxsmp.plugin.placeholder.BoxPlaceholders;
+import com.boxsmp.plugin.region.BoxPresenceListener;
 import com.boxsmp.plugin.region.BypassService;
 import com.boxsmp.plugin.region.PlayerSessionListener;
 import com.boxsmp.plugin.region.ProtectionListener;
 import com.boxsmp.plugin.util.Sync;
 import com.boxsmp.plugin.world.BorderService;
+import com.boxsmp.plugin.world.BoxChunkService;
 import com.boxsmp.plugin.world.TerrainService;
+import org.bukkit.World;
+import org.bukkit.WorldCreator;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.concurrent.ExecutorService;
@@ -33,6 +36,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
     private PluginConfig config;
     private Messages messages;
+    private GuiConfig guiConfig;
     private ExecutorService storageExecutor;
     private BoxRepository repository;
     private BoxStore store;
@@ -43,6 +47,8 @@ public final class BoxSmpPlugin extends JavaPlugin {
     public void onEnable() {
         this.config = new PluginConfig(this);
         this.messages = new Messages(this);
+        this.guiConfig = new GuiConfig(this);
+        ensureBoxWorld(config.boxWorld());
         this.storageExecutor = newStorageExecutor(config.storageThreads());
 
         this.repository = RepositoryFactory.create(config.storageSettings(), storageExecutor);
@@ -61,6 +67,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
         Sync sync = new Sync(this);
         TerrainService terrain = new TerrainService(this, config);
+        BoxChunkService chunkService = new BoxChunkService(this);
         BorderService borders = new BorderService();
         this.economy = new EconomyHook();
         economy.setup(this);
@@ -69,9 +76,9 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
         BoxService boxService = new BoxService(this, config, store, allocator, terrain,
                 borders, economy, invites, messages, sync);
-        GuiContext gui = new GuiContext(this, boxService, messages);
+        GuiContext gui = new GuiContext(this, boxService, messages, guiConfig);
 
-        registerListeners(store, bypass, invites, boxService);
+        registerListeners(store, bypass, invites, boxService, chunkService);
         registerCommands(boxService, gui, store, bypass, sync);
         registerPlaceholders();
 
@@ -97,30 +104,36 @@ public final class BoxSmpPlugin extends JavaPlugin {
         }
     }
 
-    private void registerListeners(BoxStore store, BypassService bypass,
-                                   InviteService invites, BoxService boxService) {
+    private void registerListeners(BoxStore store, BypassService bypass, InviteService invites,
+                                   BoxService boxService, BoxChunkService chunkService) {
         var pm = getServer().getPluginManager();
         pm.registerEvents(new GuiListener(), this);
         pm.registerEvents(new ProtectionListener(store, bypass, messages), this);
         pm.registerEvents(new PlayerSessionListener(bypass, invites), this);
+        pm.registerEvents(new BoxPresenceListener(store, chunkService), this);
+    }
+
+    private void ensureBoxWorld(String name) {
+        World world = getServer().getWorld(name);
+        if (world != null) {
+            return;
+        }
+        getLogger().info("Box world '" + name + "' is not loaded; creating it as a normal world...");
+        World created = new WorldCreator(name)
+                .environment(World.Environment.NORMAL)
+                .createWorld();
+        if (created == null) {
+            getLogger().severe("Could not create box world '" + name + "'.");
+        }
     }
 
     private void registerCommands(BoxService boxService, GuiContext gui, BoxStore store,
                                   BypassService bypass, Sync sync) {
-        BoxCommand boxCommand = new BoxCommand(boxService, messages, gui);
-        getCommand("box").setExecutor(boxCommand);
-        getCommand("box").setTabCompleter(boxCommand);
-
-        BoxAdminCommand adminCommand = new BoxAdminCommand(boxService, store, messages, bypass, sync, () -> {
+        CommandRegistrar.register(this, boxService, store, messages, gui, bypass, invites, sync, () -> {
             config.reload();
             messages.reload();
+            guiConfig.reload();
         });
-        getCommand("boxadmin").setExecutor(adminCommand);
-        getCommand("boxadmin").setTabCompleter(adminCommand);
-
-        HomeCommands homeCommands = new HomeCommands(boxService, messages);
-        getCommand("sethome").setExecutor(homeCommands);
-        getCommand("home").setExecutor(homeCommands);
     }
 
     private void registerPlaceholders() {

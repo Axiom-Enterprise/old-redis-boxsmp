@@ -6,21 +6,7 @@ author: Carlo Maria Cardí
 description: High-performance, async box/island core for SMP servers.
 softdepend: [PlaceholderAPI, Vault]
 
-commands:
-  box:
-    description: Open the box menu and manage your box.
-    usage: /box
-    aliases: [boxsmp, chunk, island, is, rtp, area]
-  boxadmin:
-    description: Administrative box management.
-    usage: /boxadmin <action>
-    permission: boxsmp.admin
-  sethome:
-    description: Set your box home.
-    usage: /sethome
-  home:
-    description: Teleport to your box home.
-    usage: /home
+# Commands are registered at runtime by Lamp (see CommandRegistrar).
 
 permissions:
   boxsmp.use:

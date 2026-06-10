@@ -1,13 +1,13 @@
 package com.boxsmp.plugin.gui.menu;
 
 import com.boxsmp.api.box.Box;
+import com.boxsmp.plugin.config.GuiItem;
 import com.boxsmp.plugin.gui.GuiContext;
-import com.boxsmp.plugin.gui.ItemBuilder;
 import com.boxsmp.plugin.gui.Menu;
 import com.boxsmp.plugin.util.PlayerLookup;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,7 +16,7 @@ public final class BansMenu extends Menu {
     private final Menu parent;
 
     public BansMenu(GuiContext ctx, Menu parent) {
-        super(ctx, 6, "&8» &bBan");
+        super(ctx, "bans");
         this.parent = parent;
     }
 
@@ -33,6 +33,10 @@ public final class BansMenu extends Menu {
         Box box = boxOpt.get();
         boolean owner = box.isOwner(viewer().getUniqueId());
 
+        GuiItem icon = layout.item("ban-icon");
+        String manageHint = layout.string("manage-hint", "&aClick to manage");
+        String emptyHint = layout.string("empty-hint", " ");
+
         int index = 0;
         for (UUID banned : box.bans()) {
             int row = 1 + index / 7;
@@ -42,15 +46,14 @@ public final class BansMenu extends Menu {
                 break;
             }
             int slot = row * 9 + col;
-            ItemBuilder head = ItemBuilder.of(Material.PLAYER_HEAD)
-                    .head(Bukkit.getOfflinePlayer(banned))
-                    .name("&c" + PlayerLookup.nameOf(banned))
-                    .lore(owner ? "&aClicca per gestire" : " ");
+            Map<String, Object> ph = Map.of(
+                    "player", PlayerLookup.nameOf(banned),
+                    "hint", owner ? manageHint : emptyHint);
             if (owner) {
-                set(slot, head.build(),
-                        (player, e) -> new BanActionMenu(ctx, this, banned).open(player));
+                set(slot, icon.build(ph, Bukkit.getOfflinePlayer(banned)),
+                        (player, e) -> navigate(player, new BanActionMenu(ctx, this, banned)));
             } else {
-                display(slot, head.build());
+                display(slot, icon.build(ph, Bukkit.getOfflinePlayer(banned)));
             }
         }
     }

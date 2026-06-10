@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -171,12 +172,12 @@ public final class JdbcBoxRepository implements BoxRepository {
     private void bindHome(PreparedStatement ps, Box box, int offset) throws SQLException {
         BoxHome home = box.home().orElse(null);
         if (home == null) {
-            ps.setNull(offset, java.sql.Types.VARCHAR);
-            ps.setNull(offset + 1, java.sql.Types.DOUBLE);
-            ps.setNull(offset + 2, java.sql.Types.DOUBLE);
-            ps.setNull(offset + 3, java.sql.Types.DOUBLE);
-            ps.setNull(offset + 4, java.sql.Types.REAL);
-            ps.setNull(offset + 5, java.sql.Types.REAL);
+            ps.setNull(offset, Types.VARCHAR);
+            ps.setNull(offset + 1, Types.DOUBLE);
+            ps.setNull(offset + 2, Types.DOUBLE);
+            ps.setNull(offset + 3, Types.DOUBLE);
+            ps.setNull(offset + 4, Types.REAL);
+            ps.setNull(offset + 5, Types.REAL);
         } else {
             ps.setString(offset, home.world());
             ps.setDouble(offset + 1, home.x());

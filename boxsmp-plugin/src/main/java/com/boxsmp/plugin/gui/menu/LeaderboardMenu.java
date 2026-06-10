@@ -1,14 +1,14 @@
 package com.boxsmp.plugin.gui.menu;
 
 import com.boxsmp.api.box.Box;
+import com.boxsmp.plugin.config.GuiItem;
 import com.boxsmp.plugin.gui.GuiContext;
-import com.boxsmp.plugin.gui.ItemBuilder;
 import com.boxsmp.plugin.gui.Menu;
 import com.boxsmp.plugin.util.PlayerLookup;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public final class LeaderboardMenu extends Menu {
@@ -16,7 +16,7 @@ public final class LeaderboardMenu extends Menu {
     private final Menu parent;
 
     public LeaderboardMenu(GuiContext ctx, Menu parent) {
-        super(ctx, 6, "&8» &6Classifica");
+        super(ctx, "leaderboard");
         this.parent = parent;
     }
 
@@ -26,27 +26,35 @@ public final class LeaderboardMenu extends Menu {
         drawBorder();
         drawBack(parent);
 
+        GuiItem entry = layout.item("entry");
+        GuiItem own = layout.item("own");
+
         List<Box> top = ctx.boxService().store().leaderboard(ctx.boxService().config().leaderboardSize());
         for (int i = 0; i < top.size(); i++) {
-            Box box = top.get(i);
             int slot = 10 + i + (i / 7) * 2;
-            display(slot, ItemBuilder.of(Material.PLAYER_HEAD)
-                    .head(Bukkit.getOfflinePlayer(box.owner()))
-                    .name("&e#" + (i + 1) + " &b" + box.name())
-                    .lore("&7Owner: &e" + PlayerLookup.nameOf(box.owner()),
-                            "&7Livello: &e" + box.level(),
-                            "&7Size: &e" + box.sizeLabel()).build());
+            if (slot == layout.backSlot() || slot == own.slot() || slot >= (rows - 1) * 9) {
+                continue;
+            }
+            Box box = top.get(i);
+            Map<String, Object> ph = Map.of(
+                    "rank", i + 1,
+                    "box_name", box.name(),
+                    "owner", PlayerLookup.nameOf(box.owner()),
+                    "level", box.level(),
+                    "size", box.sizeLabel());
+            display(slot, entry.build(ph, Bukkit.getOfflinePlayer(box.owner())));
         }
 
-        Optional<Box> own = ctx.boxService().store().boxOf(viewer().getUniqueId());
-        own.ifPresent(box -> {
+        Optional<Box> mine = ctx.boxService().store().boxOf(viewer().getUniqueId());
+        mine.ifPresent(box -> {
             int rank = ctx.boxService().store().rankOf(box.id());
-            display(49, ItemBuilder.of(Material.PLAYER_HEAD)
-                    .head(Bukkit.getOfflinePlayer(box.owner()))
-                    .name("&aLa tua BOX")
-                    .lore("&7" + box.name(),
-                            "&7Posizione: &e#" + rank,
-                            "&7Livello: &e" + box.level()).build());
+            Map<String, Object> ph = Map.of(
+                    "box_name", box.name(),
+                    "rank", rank,
+                    "level", box.level(),
+                    "size", box.sizeLabel(),
+                    "owner", PlayerLookup.nameOf(box.owner()));
+            display(own.slot(), own.build(ph, Bukkit.getOfflinePlayer(box.owner())));
         });
     }
 }
