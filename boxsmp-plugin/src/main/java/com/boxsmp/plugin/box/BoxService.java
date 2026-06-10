@@ -75,20 +75,22 @@ public final class BoxService {
         }
         messages.send(player, "box.creating");
 
-        BoxAllocator.Allocation cell = allocator.allocate(store.occupiedCells());
-        Box box = new Box(UUID.randomUUID(), trimmed, uuid, 1, config.boxWorld(),
-                cell.gridX(), cell.gridZ(), cell.centerX(), cell.centerZ(), Instant.now());
-        box.addMember(uuid, BoxRole.OWNER);
-        store.index(box);
-        // Persist straight away so the box survives a restart even if anything
-        // below fails. The world stays as natural terrain; no floor is placed.
-        store.save(box);
+        String boxName = trimmed;
+        // Async: find a dry, sky-lit site, then build, persist, teleport and
+        // place the starter content — never blocks the server.
+        terrain.findSite(allocator, store.occupiedCells()).thenAccept(site -> {
+            Box box = new Box(UUID.randomUUID(), boxName, uuid, 1, config.boxWorld(),
+                    site.gridX(), site.gridZ(), site.centerX(), site.centerZ(), Instant.now());
+            box.addMember(uuid, BoxRole.OWNER);
+            store.index(box);
+            store.save(box);
 
-        // Async chunk load + safe-spot search + async teleport: never blocks the server.
-        terrain.safeLocationAsync(box).thenAccept(loc -> {
-            player.teleportAsync(loc);
-            borders.show(player, box);
-            messages.send(player, "box.created", "name", box.name());
+            terrain.placeStarter(box, site.spawn());
+            if (player.isOnline()) {
+                player.teleportAsync(site.spawn());
+                borders.show(player, box);
+                messages.send(player, "box.created", "name", box.name());
+            }
         });
     }
 
@@ -164,10 +166,23 @@ public final class BoxService {
             return;
         }
         Box box = owned.get();
-        box.level(1);
-        borders.show(player, box);
-        store.save(box);
-        messages.send(player, "box.reset");
+        messages.send(player, "box.clearing");
+        // Allocate a fresh cell (current one is still occupied, so a different
+        // location is chosen), then move the box there and teleport.
+        terrain.findSite(allocator, store.occupiedCells()).thenAccept(site -> {
+            store.unindex(box);
+            box.relocate(site.gridX(), site.gridZ(), site.centerX(), site.centerZ());
+            box.level(1);
+            store.index(box);
+            store.save(box);
+
+            terrain.placeStarter(box, site.spawn());
+            if (player.isOnline()) {
+                player.teleportAsync(site.spawn());
+                borders.show(player, box);
+            }
+            messages.send(player, "box.reset");
+        });
     }
 
     public void leave(Player player) {

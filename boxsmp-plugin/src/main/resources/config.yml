@@ -49,3 +49,23 @@ reset:
 safe-spawn:
   # Minimum number of blocks the spawn point must be away from any water/lava.
   water-clearance: 3
+
+# How many grid cells to try when looking for a dry, sky-lit (non-cave) site.
+site-search:
+  max-attempts: 32
+
+# Starter content placed inside the 4x4 when a box is created.
+starter:
+  tree:
+    enabled: true
+    # Any org.bukkit.TreeType (TREE, BIG_TREE, BIRCH, REDWOOD, ACACIA, JUNGLE...)
+    type: TREE
+  chest:
+    enabled: true
+    # Placed directly in front of the owner. Items are fully configurable.
+    items:
+      - { material: OAK_SAPLING, amount: 4 }
+      - { material: BREAD, amount: 16 }
+      - { material: OAK_LOG, amount: 16 }
+      - { material: WATER_BUCKET, amount: 1 }
+      - { material: WOODEN_AXE, amount: 1 }
