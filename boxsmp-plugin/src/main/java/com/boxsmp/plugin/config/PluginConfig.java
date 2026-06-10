@@ -4,9 +4,16 @@ import com.boxsmp.api.geometry.Region;
 import com.boxsmp.persistence.StorageSettings;
 import com.boxsmp.persistence.StorageType;
 import org.bukkit.Material;
+import org.bukkit.TreeType;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 public final class PluginConfig {
 
@@ -28,6 +35,11 @@ public final class PluginConfig {
     private int leaderboardSize;
     private int resetConfirmSeconds;
     private int waterClearance;
+    private int siteMaxAttempts;
+    private boolean starterTreeEnabled;
+    private TreeType starterTreeType;
+    private boolean starterChestEnabled;
+    private List<ItemStack> starterChestItems;
 
     public PluginConfig(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -91,6 +103,33 @@ public final class PluginConfig {
         this.leaderboardSize = Math.max(1, c.getInt("leaderboard.size", 10));
         this.resetConfirmSeconds = Math.max(1, c.getInt("reset.confirm-seconds", 30));
         this.waterClearance = Math.max(0, c.getInt("safe-spawn.water-clearance", 3));
+        this.siteMaxAttempts = Math.max(1, c.getInt("site-search.max-attempts", 32));
+
+        this.starterTreeEnabled = c.getBoolean("starter.tree.enabled", true);
+        this.starterTreeType = parseTreeType(c.getString("starter.tree.type", "TREE"));
+        this.starterChestEnabled = c.getBoolean("starter.chest.enabled", true);
+        this.starterChestItems = parseItems(c.getMapList("starter.chest.items"));
+    }
+
+    private TreeType parseTreeType(String name) {
+        try {
+            return TreeType.valueOf(name.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return TreeType.TREE;
+        }
+    }
+
+    private List<ItemStack> parseItems(List<Map<?, ?>> raw) {
+        List<ItemStack> items = new ArrayList<>();
+        for (Map<?, ?> entry : raw) {
+            Material material = Material.matchMaterial(String.valueOf(entry.get("material")));
+            if (material == null || material.isAir()) {
+                continue;
+            }
+            int amount = entry.get("amount") instanceof Number n ? n.intValue() : 1;
+            items.add(new ItemStack(material, Math.max(1, amount)));
+        }
+        return items;
     }
 
     public double expansionCost(int currentLevel) {
@@ -151,5 +190,25 @@ public final class PluginConfig {
 
     public int waterClearance() {
         return waterClearance;
+    }
+
+    public int siteMaxAttempts() {
+        return siteMaxAttempts;
+    }
+
+    public boolean starterTreeEnabled() {
+        return starterTreeEnabled;
+    }
+
+    public TreeType starterTreeType() {
+        return starterTreeType;
+    }
+
+    public boolean starterChestEnabled() {
+        return starterChestEnabled;
+    }
+
+    public List<ItemStack> starterChestItems() {
+        return starterChestItems;
     }
 }

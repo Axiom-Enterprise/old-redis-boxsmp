@@ -17,10 +17,10 @@ public final class Box {
 
     private final UUID id;
     private final String world;
-    private final int gridX;
-    private final int gridZ;
-    private final int centerX;
-    private final int centerZ;
+    private int gridX;
+    private int gridZ;
+    private int centerX;
+    private int centerZ;
     private final Instant createdAt;
 
     private volatile String name;
@@ -87,6 +87,15 @@ public final class Box {
 
     public int centerZ() {
         return centerZ;
+    }
+
+    /** Moves the box to a new grid cell. The home is cleared since it no longer applies. */
+    public void relocate(int gridX, int gridZ, int centerX, int centerZ) {
+        this.gridX = gridX;
+        this.gridZ = gridZ;
+        this.centerX = centerX;
+        this.centerZ = centerZ;
+        this.home = null;
     }
 
     public Instant createdAt() {

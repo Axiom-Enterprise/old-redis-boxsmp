@@ -110,7 +110,8 @@ public final class BoxAdminCommands {
                 "size", box.sizeLabel(),
                 "members", box.memberCount(),
                 "bans", box.bans().size(),
-                "rank", rank);
+                "rank", rank
+        );
     }
 
     private void resolveBox(CommandSender sender, String targetName, Consumer<Box> action) {
