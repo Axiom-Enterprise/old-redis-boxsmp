@@ -103,7 +103,8 @@ public final class BoxAdminCommands {
 
     private void sendInfo(CommandSender sender, Box box) {
         int rank = store.rankOf(box.id());
-        messages.send(sender, "admin.info",
+        messages.send(
+                sender, "admin.info",
                 "name", box.name(),
                 "owner", PlayerLookup.nameOf(box.owner()),
                 "level", box.level(),
