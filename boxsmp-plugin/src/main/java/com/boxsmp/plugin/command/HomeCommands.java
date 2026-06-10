@@ -1,35 +1,27 @@
 package com.boxsmp.plugin.command;
 
 import com.boxsmp.plugin.box.BoxService;
-import com.boxsmp.plugin.config.Messages;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-public final class HomeCommands implements CommandExecutor {
+public final class HomeCommands {
 
     private final BoxService service;
-    private final Messages messages;
 
-    public HomeCommands(BoxService service, Messages messages) {
+    public HomeCommands(BoxService service) {
         this.service = service;
-        this.messages = messages;
     }
 
-    @Override
-    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
-                             @NotNull String label, @NotNull String[] args) {
-        if (!(sender instanceof Player player)) {
-            messages.send(sender, "general.player-only");
-            return true;
-        }
-        if (command.getName().equalsIgnoreCase("sethome")) {
-            service.setHome(player);
-        } else {
-            service.home(player);
-        }
-        return true;
+    @Command("sethome")
+    @CommandPermission("boxsmp.use")
+    public void setHome(Player player) {
+        service.setHome(player);
+    }
+
+    @Command("home")
+    @CommandPermission("boxsmp.use")
+    public void home(Player player) {
+        service.home(player);
     }
 }

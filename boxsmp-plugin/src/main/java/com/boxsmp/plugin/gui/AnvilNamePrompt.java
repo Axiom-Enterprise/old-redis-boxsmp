@@ -15,6 +15,7 @@ public final class AnvilNamePrompt implements InventoryHolder {
 
     private final Inventory inventory;
     private final Consumer<String> onConfirm;
+    private volatile String text = "";
 
     public AnvilNamePrompt(GuiContext ctx, String legacyTitle, String placeholder, Consumer<String> onConfirm) {
         this.onConfirm = onConfirm;
@@ -28,6 +29,14 @@ public final class AnvilNamePrompt implements InventoryHolder {
 
     public void open(Player player) {
         player.openInventory(inventory);
+    }
+
+    public void text(String value) {
+        this.text = value == null ? "" : value;
+    }
+
+    public String text() {
+        return text;
     }
 
     public void confirm(Player player, String text) {

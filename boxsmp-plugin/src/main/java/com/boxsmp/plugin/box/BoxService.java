@@ -4,7 +4,6 @@ import com.boxsmp.api.box.Box;
 import com.boxsmp.api.box.BoxDimensions;
 import com.boxsmp.api.box.BoxRole;
 import com.boxsmp.api.geometry.BoxHome;
-import com.boxsmp.api.geometry.Region;
 import com.boxsmp.api.invite.BoxInvite;
 import com.boxsmp.plugin.config.Messages;
 import com.boxsmp.plugin.config.PluginConfig;
@@ -20,8 +19,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class BoxService {
 
@@ -35,6 +36,7 @@ public final class BoxService {
     private final InviteService invites;
     private final Messages messages;
     private final Sync sync;
+    private final Map<UUID, Long> pendingReset = new ConcurrentHashMap<>();
 
     public BoxService(JavaPlugin plugin, PluginConfig config, BoxStore store, BoxAllocator allocator, TerrainService terrain, BorderService borders, EconomyHook economy, InviteService invites, Messages messages, Sync sync) {
         this.plugin = plugin;
@@ -78,16 +80,16 @@ public final class BoxService {
                 cell.gridX(), cell.gridZ(), cell.centerX(), cell.centerZ(), Instant.now());
         box.addMember(uuid, BoxRole.OWNER);
         store.index(box);
+        // Persist straight away so the box survives a restart even if anything
+        // below fails. The world stays as natural terrain; no floor is placed.
+        store.save(box);
 
-        terrain.generateFloor(box).whenComplete((ok, err) -> sync.run(() -> {
-            store.save(box);
-            Player online = Bukkit.getPlayer(uuid);
-            if (online != null) {
-                online.teleport(terrain.teleportLocation(box));
-                borders.show(online, box);
-                messages.send(online, "box.created", "name", box.name());
-            }
-        }));
+        // Async chunk load + safe-spot search + async teleport: never blocks the server.
+        terrain.safeLocationAsync(box).thenAccept(loc -> {
+            player.teleportAsync(loc);
+            borders.show(player, box);
+            messages.send(player, "box.created", "name", box.name());
+        });
     }
 
     public void expand(Player player) {
@@ -114,7 +116,7 @@ public final class BoxService {
         }
         box.level(box.level() + 1);
         borders.show(player, box);
-        terrain.generateFloor(box).whenComplete((ok, err) -> sync.run(() -> store.save(box)));
+        store.save(box);
         messages.send(player, "expand.success",
                 "size", box.sizeLabel(), "level", box.level(), "cost", economy.format(cost));
     }
@@ -125,7 +127,6 @@ public final class BoxService {
             return;
         }
         Box box = owned.get();
-        messages.send(player, "box.clearing");
 
         Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
         box.members().forEach(m -> {
@@ -139,8 +140,7 @@ public final class BoxService {
         });
         store.unindex(box);
         store.deletePersistent(box.id());
-        terrain.clear(box).whenComplete((ok, err) ->
-                sync.run(() -> messages.send(player, "box.disbanded")));
+        messages.send(player, "box.disbanded");
     }
 
     public void reset(Player player) {
@@ -148,15 +148,26 @@ public final class BoxService {
         if (owned.isEmpty()) {
             return;
         }
+        long window = config.resetConfirmSeconds() * 1000L;
+        pendingReset.put(player.getUniqueId(), System.currentTimeMillis() + window);
+        messages.send(player, "box.reset-confirm", "seconds", config.resetConfirmSeconds());
+    }
+
+    public void resetConfirm(Player player) {
+        Long expiry = pendingReset.remove(player.getUniqueId());
+        if (expiry == null || expiry < System.currentTimeMillis()) {
+            messages.send(player, "box.reset-no-pending");
+            return;
+        }
+        Optional<Box> owned = requireOwner(player);
+        if (owned.isEmpty()) {
+            return;
+        }
         Box box = owned.get();
-        messages.send(player, "box.clearing");
-        Region oldRegion = box.region();
         box.level(1);
         borders.show(player, box);
-        terrain.reset(box, oldRegion).whenComplete((ok, err) -> sync.run(() -> {
-            store.save(box);
-            messages.send(player, "box.reset");
-        }));
+        store.save(box);
+        messages.send(player, "box.reset");
     }
 
     public void leave(Player player) {
@@ -215,6 +226,10 @@ public final class BoxService {
                 return;
             }
             UUID target = opt.get();
+            if (target.equals(owner.getUniqueId())) {
+                messages.send(owner, "transfer.cannot-self");
+                return;
+            }
             if (!box.isMember(target)) {
                 messages.send(owner, "transfer.not-member");
                 return;
@@ -239,6 +254,18 @@ public final class BoxService {
                 return;
             }
             UUID target = opt.get();
+            if (target.equals(owner.getUniqueId())) {
+                messages.send(owner, "ban.cannot-self");
+                return;
+            }
+            if (box.isOwner(target)) {
+                messages.send(owner, "ban.cannot-owner");
+                return;
+            }
+            if (box.isBanned(target)) {
+                messages.send(owner, "ban.already-banned", "player", PlayerLookup.nameOf(target));
+                return;
+            }
             if (box.isMember(target)) {
                 box.removeMember(target);
                 store.unlinkMember(target);
@@ -307,7 +334,7 @@ public final class BoxService {
         }
         BoxHome h = home.get();
         Location loc = new Location(Bukkit.getWorld(h.world()), h.x(), h.y(), h.z(), h.yaw(), h.pitch());
-        player.teleport(loc);
+        player.teleportAsync(loc);
         messages.send(player, "box.home-teleported");
     }
 
@@ -318,12 +345,19 @@ public final class BoxService {
             return;
         }
         Box box = current.get();
-        Location target = box.home()
-                .map(h -> new Location(Bukkit.getWorld(h.world()), h.x(), h.y(), h.z(), h.yaw(), h.pitch()))
-                .orElseGet(() -> terrain.teleportLocation(box));
-        player.teleport(target);
-        borders.show(player, box);
-        messages.send(player, "box.teleported");
+        Optional<BoxHome> home = box.home();
+        if (home.isPresent()) {
+            BoxHome h = home.get();
+            player.teleportAsync(new Location(Bukkit.getWorld(h.world()), h.x(), h.y(), h.z(), h.yaw(), h.pitch()));
+            borders.show(player, box);
+            messages.send(player, "box.teleported");
+            return;
+        }
+        terrain.safeLocationAsync(box).thenAccept(loc -> {
+            player.teleportAsync(loc);
+            borders.show(player, box);
+            messages.send(player, "box.teleported");
+        });
     }
 
     public void invite(Player owner, String targetName) {
@@ -335,6 +369,18 @@ public final class BoxService {
         Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
             messages.send(owner, "general.player-not-found", "player", targetName);
+            return;
+        }
+        if (target.getUniqueId().equals(owner.getUniqueId())) {
+            messages.send(owner, "invite.cannot-self");
+            return;
+        }
+        if (box.isMember(target.getUniqueId())) {
+            messages.send(owner, "invite.already-member", "player", target.getName());
+            return;
+        }
+        if (box.isBanned(target.getUniqueId())) {
+            messages.send(owner, "invite.banned", "player", target.getName());
             return;
         }
         invites.create(box, owner.getUniqueId(), target.getUniqueId());
@@ -383,9 +429,8 @@ public final class BoxService {
     }
 
     public void adminSetLevel(Box box, int newLevel) {
-        Region oldRegion = box.region();
         box.level(Math.max(1, newLevel));
-        terrain.reset(box, oldRegion).whenComplete((ok, err) -> sync.run(() -> store.save(box)));
+        store.save(box);
     }
 
     public void adminDelete(Box box) {
@@ -401,17 +446,15 @@ public final class BoxService {
         });
         store.unindex(box);
         store.deletePersistent(box.id());
-        terrain.clear(box);
     }
 
     public void adminReset(Box box) {
-        Region oldRegion = box.region();
         box.level(1);
-        terrain.reset(box, oldRegion).whenComplete((ok, err) -> sync.run(() -> store.save(box)));
+        store.save(box);
     }
 
-    public Location centerLocation(Box box) {
-        return terrain.teleportLocation(box);
+    public void teleportTo(Player player, Box box) {
+        terrain.safeLocationAsync(box).thenAccept(player::teleportAsync);
     }
 
     private Optional<Box> requireOwner(Player player) {

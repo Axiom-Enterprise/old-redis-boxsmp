@@ -41,3 +41,11 @@ region-clear:
 
 leaderboard:
   size: 10
+
+reset:
+  confirm-seconds: 30
+
+# Safe-spawn search when teleporting into a box (natural world).
+safe-spawn:
+  # Minimum number of blocks the spawn point must be away from any water/lava.
+  water-clearance: 3

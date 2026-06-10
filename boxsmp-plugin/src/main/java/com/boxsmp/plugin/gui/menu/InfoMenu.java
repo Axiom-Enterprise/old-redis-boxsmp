@@ -2,11 +2,11 @@ package com.boxsmp.plugin.gui.menu;
 
 import com.boxsmp.api.box.Box;
 import com.boxsmp.plugin.gui.GuiContext;
-import com.boxsmp.plugin.gui.ItemBuilder;
 import com.boxsmp.plugin.gui.Menu;
 import com.boxsmp.plugin.util.PlayerLookup;
-import org.bukkit.Material;
+import org.bukkit.Bukkit;
 
+import java.util.Map;
 import java.util.Optional;
 
 public final class InfoMenu extends Menu {
@@ -14,7 +14,7 @@ public final class InfoMenu extends Menu {
     private final Menu parent;
 
     public InfoMenu(GuiContext ctx, Menu parent) {
-        super(ctx, 6, "&8» &bInfo");
+        super(ctx, "info");
         this.parent = parent;
     }
 
@@ -31,18 +31,19 @@ public final class InfoMenu extends Menu {
         Box box = boxOpt.get();
         int rank = ctx.boxService().store().rankOf(box.id());
 
-        display(20, ItemBuilder.of(Material.MAP).name("&bSize Box")
-                .lore("&e" + box.sizeLabel()).build());
-        display(22, ItemBuilder.of(Material.EXPERIENCE_BOTTLE).name("&bLivello Box")
-                .lore("&e" + box.level()).build());
-        display(24, ItemBuilder.of(Material.CHEST).name("&bBlocchi totali")
-                .lore("&e" + box.blocks()).build());
+        Map<String, Object> ph = Map.of(
+                "size", box.sizeLabel(),
+                "level", box.level(),
+                "blocks", box.blocks(),
+                "owner", PlayerLookup.nameOf(box.owner()),
+                "rank", rank,
+                "bans", box.bans().size());
 
-        display(29, ItemBuilder.of(Material.PLAYER_HEAD).name("&bOwner Box")
-                .lore("&e" + PlayerLookup.nameOf(box.owner())).build());
-        display(31, ItemBuilder.of(Material.GOLD_INGOT).name("&bPosizione in Classifica")
-                .lore("&e#" + rank).build());
-        display(33, ItemBuilder.of(Material.IRON_BARS).name("&bBan totali")
-                .lore("&e" + box.bans().size()).build());
+        icon("size", ph);
+        icon("level", ph);
+        icon("blocks", ph);
+        icon("owner", ph, Bukkit.getOfflinePlayer(box.owner()));
+        icon("rank", ph);
+        icon("bans", ph);
     }
 }

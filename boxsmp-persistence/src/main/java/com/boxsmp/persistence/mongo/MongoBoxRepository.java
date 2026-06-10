@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 public final class MongoBoxRepository implements BoxRepository {
 
@@ -195,7 +196,7 @@ public final class MongoBoxRepository implements BoxRepository {
         }, executor);
     }
 
-    private <T> CompletableFuture<T> supplyAsync(java.util.function.Supplier<T> supplier) {
+    private <T> CompletableFuture<T> supplyAsync(Supplier<T> supplier) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 return supplier.get();

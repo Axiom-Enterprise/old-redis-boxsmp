@@ -25,9 +25,14 @@ box:
   level: "&7Box level: &e{level}"
   size: "&7Box size: &e{size}&7 ({blocks} blocks)"
   clearing: "&7Clearing the box terrain in the background..."
+  reset-confirm: "&eThis will reset your box to a fresh 4x4. Type &6/box reset confirm&e within {seconds}s to proceed."
+  reset-no-pending: "&cYou have no pending reset. Type &e/box reset&c first."
 
 invite:
   usage: "&cUsage: /box invite <player>"
+  cannot-self: "&cYou cannot invite yourself."
+  already-member: "&e{player}&c is already in your box."
+  banned: "&e{player}&c is banned from your box. Unban them first."
   sent: "&aInvited &e{player}&a to your box."
   received: "&e{owner}&a invited you to box &e{name}&a. Use &e/box accept {name}&a or &e/box refuse {name}&a (expires in {seconds}s)."
   target-has-box: "&eYou were invited to &6{name}&e, but you cannot accept: you are already in a box. Leave it first."
@@ -43,6 +48,9 @@ team:
 
 ban:
   usage: "&cUsage: /box ban <player>"
+  cannot-self: "&cYou cannot ban yourself."
+  cannot-owner: "&cYou cannot ban the box owner."
+  already-banned: "&e{player}&c is already banned."
   banned: "&aBanned &e{player}&a from your box."
   unbanned: "&aUnbanned &e{player}&a."
   not-banned: "&cThat player is not banned."
@@ -55,6 +63,7 @@ expand:
 
 transfer:
   usage: "&cUsage: /box transfer <player>"
+  cannot-self: "&cYou are already the owner."
   not-member: "&cThat player must be a member of your box first."
   done: "&aOwnership transferred to &e{player}&a."
 

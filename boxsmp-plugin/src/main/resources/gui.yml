@@ -1,0 +1,300 @@
+# ============================================================================
+#  BoxSMP GUI configuration
+#  Every menu, item, slot, name and lore line is editable here.
+#  Colour codes use '&'. Placeholders use {token} and are filled in at runtime
+#  (the available tokens are listed above each menu).
+#  Slots are 0-indexed (row * 9 + column). Rows: 1-6.
+#  Reload with /boxadmin reload
+# ============================================================================
+
+# Shared items used by every menu.
+common:
+  filler:
+    material: BLACK_STAINED_GLASS_PANE
+    name: " "
+  back:
+    material: ARROW
+    name: "&e« Indietro"
+
+menus:
+
+  # Tokens: {box_name} {owner} {rank}
+  main:
+    title: "&8» &bBoxSMP"
+    rows: 6
+    items:
+      head:
+        slot: 4
+        material: PLAYER_HEAD
+        head: true
+        name: "&b{box_name}"
+        lore:
+          - "&7Owner: &e{owner}"
+          - "&7Classifica: &e#{rank}"
+      teleport:
+        slot: 13
+        material: ENDER_PEARL
+        name: "&aTeletrasporto alla BOX"
+        lore:
+          - "&7Clicca per teletrasportarti."
+      team:
+        slot: 20
+        material: PLAYER_HEAD
+        name: "&bTeam"
+        lore:
+          - "&7Gestisci i membri della box."
+      info:
+        slot: 22
+        material: BOOK
+        name: "&bInfo"
+        lore:
+          - "&7Statistiche della box."
+      ban:
+        slot: 24
+        material: IRON_BARS
+        name: "&bBan"
+        lore:
+          - "&7Giocatori bannati dalla box."
+      expand:
+        slot: 29
+        material: EMERALD
+        name: "&aEspandi"
+        lore:
+          - "&7Aumenta il livello e la dimensione."
+      invite:
+        slot: 31
+        material: WRITABLE_BOOK
+        name: "&aInvita"
+        lore:
+          - "&7Invita un giocatore nella box."
+      leaderboard:
+        slot: 33
+        material: GOLD_INGOT
+        name: "&6Classifica"
+        lore:
+          - "&7Le migliori box del server."
+      exit:
+        slot: 40
+        material: OAK_DOOR
+        name: "&cEsci"
+        lore:
+          - "&7Lascia o elimina la box."
+      close:
+        slot: 49
+        material: BARRIER
+        name: "&cCHIUDI"
+        lore:
+          - "&7Chiudi la GUI."
+
+  # Tokens: {size} {level} {blocks} {owner} {rank} {bans}
+  info:
+    title: "&8» &bInfo"
+    rows: 6
+    back-slot: 43
+    items:
+      size:
+        slot: 20
+        material: MAP
+        name: "&bSize Box"
+        lore: ["&e{size}"]
+      level:
+        slot: 22
+        material: EXPERIENCE_BOTTLE
+        name: "&bLivello Box"
+        lore: ["&e{level}"]
+      blocks:
+        slot: 24
+        material: CHEST
+        name: "&bBlocchi totali"
+        lore: ["&e{blocks}"]
+      owner:
+        slot: 29
+        material: PLAYER_HEAD
+        head: true
+        name: "&bOwner Box"
+        lore: ["&e{owner}"]
+      rank:
+        slot: 31
+        material: GOLD_INGOT
+        name: "&bPosizione in Classifica"
+        lore: ["&e#{rank}"]
+      bans:
+        slot: 33
+        material: IRON_BARS
+        name: "&bBan totali"
+        lore: ["&e{bans}"]
+
+  # Member list. Tokens for member-icon: {player} {role} {hint}
+  team:
+    title: "&8» &bTeam"
+    rows: 6
+    back-slot: 43
+    items:
+      member-icon:
+        material: PLAYER_HEAD
+        head: true
+        name: "&e{player}"
+        lore:
+          - "&7Rank: {role}"
+          - "{hint}"
+    text:
+      role-owner: "&6Owner della BOX"
+      role-member: "&7Utente della BOX"
+      manage-hint: "&aClicca per gestire"
+      empty-hint: " "
+
+  # Ban list. Tokens for ban-icon: {player} {hint}
+  bans:
+    title: "&8» &bBan"
+    rows: 6
+    back-slot: 43
+    items:
+      ban-icon:
+        material: PLAYER_HEAD
+        head: true
+        name: "&c{player}"
+        lore:
+          - "{hint}"
+    text:
+      manage-hint: "&aClicca per gestire"
+      empty-hint: " "
+
+  # Tokens: {player}
+  member-action:
+    title: "&8» &bGestisci membro"
+    rows: 3
+    back-slot: 16
+    items:
+      head:
+        slot: 4
+        material: PLAYER_HEAD
+        head: true
+        name: "&e{player}"
+      remove:
+        slot: 11
+        material: RED_WOOL
+        name: "&cRIMUOVI"
+        lore:
+          - "&7Rimuovi questo giocatore dalla box."
+      keep:
+        slot: 15
+        material: LIME_WOOL
+        name: "&aTIENI"
+        lore:
+          - "&7Mantieni questo giocatore nella box."
+
+  # Tokens: {player}
+  ban-action:
+    title: "&8» &bGestisci ban"
+    rows: 3
+    back-slot: 16
+    items:
+      head:
+        slot: 4
+        material: PLAYER_HEAD
+        head: true
+        name: "&c{player}"
+      unban:
+        slot: 11
+        material: LIME_WOOL
+        name: "&aSBANNA"
+        lore:
+          - "&7Rimuovi il ban di questo giocatore."
+      keep:
+        slot: 15
+        material: RED_WOOL
+        name: "&cTIENI BANNATO"
+        lore:
+          - "&7Mantieni il giocatore bannato."
+
+  # Tokens: {current_size} {current_level} {next_size} {next_level} {cost} {max_level} {max_size}
+  expand:
+    title: "&8» &aEspandi"
+    rows: 3
+    back-slot: 16
+    items:
+      not-owner:
+        slot: 13
+        material: BARRIER
+        name: "&cNon sei owner di una box"
+      maxed:
+        slot: 13
+        material: BARRIER
+        name: "&cDimensione massima raggiunta"
+        lore:
+          - "&7{max_size} (livello {max_level})"
+      expand:
+        slot: 13
+        material: EMERALD_BLOCK
+        name: "&aEspandi la BOX"
+        lore:
+          - "&7Attuale: &e{current_size} &7(lvl {current_level})"
+          - "&7Prossimo: &e{next_size} &7(lvl {next_level})"
+          - "&7Prezzo: &e{cost}"
+          - ""
+          - "&eClicca per espandere"
+
+  exit:
+    title: "&8» &cEsci"
+    rows: 3
+    back-slot: 16
+    items:
+      question-owner:
+        slot: 4
+        material: PAPER
+        name: "&cVuoi uscire ed ELIMINARE la BOX?"
+      question-member:
+        slot: 4
+        material: PAPER
+        name: "&cVuoi uscire dalla BOX?"
+      "yes":
+        slot: 11
+        material: LIME_WOOL
+        name: "&aSI"
+      "no":
+        slot: 15
+        material: RED_WOOL
+        name: "&cNO"
+
+  # Tokens for entry: {rank} {box_name} {owner} {level} {size}
+  # Tokens for own:   {box_name} {rank} {level} {size} {owner}
+  leaderboard:
+    title: "&8» &6Classifica"
+    rows: 6
+    back-slot: 43
+    items:
+      entry:
+        material: PLAYER_HEAD
+        head: true
+        name: "&e#{rank} &b{box_name}"
+        lore:
+          - "&7Owner: &e{owner}"
+          - "&7Livello: &e{level}"
+          - "&7Size: &e{size}"
+      own:
+        slot: 49
+        material: PLAYER_HEAD
+        head: true
+        name: "&aLa tua BOX"
+        lore:
+          - "&7{box_name}"
+          - "&7Posizione: &e#{rank}"
+          - "&7Livello: &e{level}"
+
+  create:
+    title: "&8» &bCrea la tua BOX"
+    rows: 6
+    items:
+      create:
+        slot: 22
+        material: GRASS_BLOCK
+        name: "&a&lCrea la tua BOX"
+        lore:
+          - "&7Non possiedi ancora una box."
+          - "&7Clicca per sceglierne il nome"
+          - "&7e avviare la generazione."
+          - ""
+          - "&eClicca per continuare"
+    text:
+      anvil-title: "&8Nome della BOX"
+      anvil-placeholder: "&7Scrivi il nome..."

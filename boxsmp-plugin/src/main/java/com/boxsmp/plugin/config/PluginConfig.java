@@ -26,6 +26,8 @@ public final class PluginConfig {
     private int inviteExpirySeconds;
     private int blocksPerTick;
     private int leaderboardSize;
+    private int resetConfirmSeconds;
+    private int waterClearance;
 
     public PluginConfig(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -34,6 +36,8 @@ public final class PluginConfig {
 
     public void reload() {
         plugin.saveDefaultConfig();
+        // Write any keys added in newer versions back to the file, then reload.
+        ConfigUpdater.mergeDefaults(plugin, "config.yml");
         plugin.reloadConfig();
         FileConfiguration c = plugin.getConfig();
 
@@ -85,6 +89,8 @@ public final class PluginConfig {
         this.inviteExpirySeconds = c.getInt("invite.expiry-seconds", 60);
         this.blocksPerTick = Math.max(1000, c.getInt("region-clear.blocks-per-tick", 20_000));
         this.leaderboardSize = Math.max(1, c.getInt("leaderboard.size", 10));
+        this.resetConfirmSeconds = Math.max(1, c.getInt("reset.confirm-seconds", 30));
+        this.waterClearance = Math.max(0, c.getInt("safe-spawn.water-clearance", 3));
     }
 
     public double expansionCost(int currentLevel) {
@@ -137,5 +143,13 @@ public final class PluginConfig {
 
     public int leaderboardSize() {
         return leaderboardSize;
+    }
+
+    public int resetConfirmSeconds() {
+        return resetConfirmSeconds;
+    }
+
+    public int waterClearance() {
+        return waterClearance;
     }
 }

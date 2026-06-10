@@ -6,6 +6,8 @@ dependencies {
     implementation project(':boxsmp-api')
     implementation project(':boxsmp-persistence')
     implementation libs.caffeine
+    implementation libs.lamp.common
+    implementation libs.lamp.bukkit
 
     compileOnly libs.paper.api
     compileOnly libs.placeholderapi
@@ -14,6 +16,12 @@ dependencies {
 }
 
 def targetJavaVersion = 21
+
+// Lamp relies on parameter names for command usage generation.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += '-parameters'
+}
 
 processResources {
     def props = [version: project.version]
@@ -36,6 +44,8 @@ shadowJar {
     relocate 'org.bson', "${base}.bson"
 
     minimize {
+        // Lamp loads many classes reflectively; never strip it.
+        exclude(dependency('io.github.revxrsal:.*:.*'))
         exclude(dependency('org.xerial:sqlite-jdbc:.*'))
         exclude(dependency('com.h2database:h2:.*'))
         exclude(dependency('com.mysql:mysql-connector-j:.*'))
