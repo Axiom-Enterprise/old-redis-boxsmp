@@ -3,6 +3,7 @@ package com.boxsmp.plugin.util;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -31,6 +32,18 @@ public final class Sync {
             }
             consumer.accept(value);
         }));
+    }
+
+    public <T> CompletableFuture<T> callMain(Callable<T> callable) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        run(() -> {
+            try {
+                result.complete(callable.call());
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
+        return result;
     }
 
     public <T, R> CompletableFuture<R> map(CompletableFuture<T> future, Function<T, R> mapper) {

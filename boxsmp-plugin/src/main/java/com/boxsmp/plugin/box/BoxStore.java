@@ -3,34 +3,38 @@ package com.boxsmp.plugin.box;
 import com.boxsmp.api.box.Box;
 import com.boxsmp.api.box.BoxMember;
 import com.boxsmp.api.repository.BoxRepository;
+import com.boxsmp.plugin.world.WorldName;
 
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 public final class BoxStore {
 
+    private static final Comparator<Box> RANKING =
+            Comparator.<Box>comparingInt(Box::level).reversed().thenComparing(Box::createdAt);
+
     private final BoxRepository repository;
-    private final GridSpace grid;
 
     private final ConcurrentHashMap<UUID, Box> byId = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, UUID> byOwner = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, UUID> byMember = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Long, UUID> byCell = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, UUID> byWorld = new ConcurrentHashMap<>();
 
-    public BoxStore(BoxRepository repository, GridSpace grid) {
+    public BoxStore(BoxRepository repository) {
         this.repository = repository;
-        this.grid = grid;
     }
 
     public CompletableFuture<Void> loadAll() {
-        return repository.findAll().thenAccept(boxes -> boxes.forEach(this::index));
+        return repository.findAll().thenAccept(boxes -> {
+            for (Box box : boxes) {
+                index(box);
+            }
+        });
     }
 
     public Optional<Box> byId(UUID id) {
@@ -51,17 +55,17 @@ public final class BoxStore {
         return byMember.containsKey(player);
     }
 
+    public Optional<Box> boxByWorld(String world) {
+        UUID id = byWorld.get(world);
+        return id == null ? Optional.empty() : byId(id);
+    }
+
     public Optional<Box> findAt(String world, int x, int z) {
-        UUID id = byCell.get(GridSpace.key(grid.cellX(x), grid.cellZ(z)));
+        UUID id = byWorld.get(world);
         if (id == null) {
             return Optional.empty();
         }
-        Box box = byId.get(id);
-        return box != null && box.region().contains(world, x, z) ? Optional.of(box) : Optional.empty();
-    }
-
-    public Set<Long> occupiedCells() {
-        return new HashSet<>(byCell.keySet());
+        return Optional.ofNullable(byId.get(id));
     }
 
     public List<Box> all() {
@@ -69,24 +73,27 @@ public final class BoxStore {
     }
 
     public List<Box> leaderboard(int limit) {
-        return byId.values().stream()
-                .sorted(Comparator.<Box>comparingInt(Box::level).reversed()
-                        .thenComparing(Box::createdAt))
-                .limit(limit)
-                .collect(Collectors.toList());
+        List<Box> ordered = ranked();
+        if (ordered.size() <= limit) {
+            return ordered;
+        }
+        return new ArrayList<>(ordered.subList(0, limit));
     }
 
     public int rankOf(UUID boxId) {
-        List<Box> ordered = byId.values().stream()
-                .sorted(Comparator.<Box>comparingInt(Box::level).reversed()
-                        .thenComparing(Box::createdAt))
-                .toList();
+        List<Box> ordered = ranked();
         for (int i = 0; i < ordered.size(); i++) {
             if (ordered.get(i).id().equals(boxId)) {
                 return i + 1;
             }
         }
         return -1;
+    }
+
+    private List<Box> ranked() {
+        List<Box> ordered = new ArrayList<>(byId.values());
+        ordered.sort(RANKING);
+        return ordered;
     }
 
     public int size() {
@@ -96,7 +103,9 @@ public final class BoxStore {
     public void index(Box box) {
         byId.put(box.id(), box);
         byOwner.put(box.owner(), box.id());
-        byCell.put(GridSpace.key(box.gridX(), box.gridZ()), box.id());
+        if (WorldName.isBoxWorld(box.world())) {
+            byWorld.put(box.world(), box.id());
+        }
         for (BoxMember member : box.members()) {
             byMember.put(member.playerId(), box.id());
         }
@@ -106,7 +115,7 @@ public final class BoxStore {
     public void unindex(Box box) {
         byId.remove(box.id());
         byOwner.remove(box.owner());
-        byCell.remove(GridSpace.key(box.gridX(), box.gridZ()));
+        byWorld.remove(box.world());
         byMember.values().removeIf(id -> id.equals(box.id()));
     }
 

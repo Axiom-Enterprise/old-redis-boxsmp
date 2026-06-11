@@ -1,5 +1,7 @@
 package com.boxsmp.plugin.command;
 
+import com.boxsmp.api.box.Box;
+import com.boxsmp.api.box.BoxMember;
 import com.boxsmp.plugin.box.BoxService;
 import com.boxsmp.plugin.box.BoxStore;
 import com.boxsmp.plugin.config.Messages;
@@ -17,9 +19,11 @@ import revxrsal.commands.bukkit.BukkitLamp;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 import revxrsal.commands.node.ExecutionContext;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Builds the Lamp command engine, registers dynamic tab-completion providers,
@@ -52,7 +56,11 @@ public final class CommandRegistrar {
     }
 
     private static Collection<String> onlineNames() {
-        return Bukkit.getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
+        List<String> names = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            names.add(player.getName());
+        }
+        return names;
     }
 
     private static Collection<String> memberNames(ExecutionContext<BukkitCommandActor> context, BoxStore store) {
@@ -60,12 +68,17 @@ public final class CommandRegistrar {
         if (player == null) {
             return List.of();
         }
-        return store.ownerBox(player.getUniqueId())
-                .map(box -> box.members().stream()
-                        .filter(member -> !member.isOwner())
-                        .map(member -> PlayerLookup.nameOf(member.playerId()))
-                        .collect(Collectors.toList()))
-                .orElseGet(List::of);
+        Optional<Box> box = store.ownerBox(player.getUniqueId());
+        if (box.isEmpty()) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (BoxMember member : box.get().members()) {
+            if (!member.isOwner()) {
+                names.add(PlayerLookup.nameOf(member.playerId()));
+            }
+        }
+        return names;
     }
 
     private static Collection<String> bannedNames(ExecutionContext<BukkitCommandActor> context, BoxStore store) {
@@ -73,11 +86,15 @@ public final class CommandRegistrar {
         if (player == null) {
             return List.of();
         }
-        return store.ownerBox(player.getUniqueId())
-                .map(box -> box.bans().stream()
-                        .map(PlayerLookup::nameOf)
-                        .collect(Collectors.toList()))
-                .orElseGet(List::of);
+        Optional<Box> box = store.ownerBox(player.getUniqueId());
+        if (box.isEmpty()) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (UUID banned : box.get().bans()) {
+            names.add(PlayerLookup.nameOf(banned));
+        }
+        return names;
     }
 
     private static Collection<String> inviteNames(ExecutionContext<BukkitCommandActor> context, InviteService invites) {

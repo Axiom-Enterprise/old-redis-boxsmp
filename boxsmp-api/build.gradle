@@ -1,3 +1,4 @@
 dependencies {
     compileOnlyApi libs.annotations
+    compileOnlyApi libs.paper.api
 }
