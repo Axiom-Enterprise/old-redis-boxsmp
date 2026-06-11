@@ -15,7 +15,7 @@ storage:
     collection: "boxes"
   threads: 4
 
-box-world: "world"
+box-world: "box"
 
 spawn-region:
   world: "world"
