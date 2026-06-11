@@ -4,6 +4,7 @@ import com.boxsmp.api.box.Box;
 import com.boxsmp.api.box.BoxDimensions;
 import com.boxsmp.api.box.BoxRole;
 import com.boxsmp.api.geometry.BoxHome;
+import com.boxsmp.api.geometry.Region;
 import com.boxsmp.api.invite.BoxInvite;
 import com.boxsmp.plugin.config.Messages;
 import com.boxsmp.plugin.config.PluginConfig;
@@ -15,6 +16,7 @@ import com.boxsmp.plugin.world.BorderService;
 import com.boxsmp.plugin.world.TerrainService;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -76,21 +78,32 @@ public final class BoxService {
         messages.send(player, "box.creating");
 
         String boxName = trimmed;
-        // Async: find a dry, sky-lit site, then build, persist, teleport and
-        // place the starter content — never blocks the server.
-        terrain.findSite(allocator, store.occupiedCells()).thenAccept(site -> {
+        // Async: find a dry, sky-lit site (atomically reserving its cell so two
+        // simultaneous creations can't settle on the same patch), build, persist,
+        // then teleport — never blocks the server.
+        terrain.findSite(allocator, store.occupiedOrReservedCells(), reservation()).thenAccept(site -> {
             Box box = new Box(UUID.randomUUID(), boxName, uuid, 1, config.boxWorld(),
                     site.gridX(), site.gridZ(), site.centerX(), site.centerZ(), Instant.now());
             box.addMember(uuid, BoxRole.OWNER);
-            store.index(box);
+            box.home(homeAt(site.spawn())); // /box home works immediately; anchors reset floor
+            store.index(box);               // marks the cell occupied, releases the reservation
             store.save(box);
 
+            // Build the starter content before teleporting so the client is sent
+            // the finished chunk — no blocks left "invisible" until a relog.
             terrain.placeStarter(box, site.spawn());
             if (player.isOnline()) {
-                player.teleportAsync(site.spawn());
-                borders.show(player, box);
-                messages.send(player, "box.created", "name", box.name());
+                player.teleportAsync(site.spawn()).thenRun(() -> {
+                    borders.show(player, box);
+                    messages.send(player, "box.created", "name", box.name());
+                });
             }
+        }).exceptionally(error -> {
+            plugin.getLogger().severe("Box creation failed for " + player.getName() + ": " + error.getMessage());
+            if (player.isOnline()) {
+                messages.send(player, "box.create-failed");
+            }
+            return null;
         });
     }
 
@@ -166,22 +179,50 @@ public final class BoxService {
             return;
         }
         Box box = owned.get();
+        World world = Bukkit.getWorld(box.world());
+        if (world == null) {
+            messages.send(player, "box.reset-failed");
+            return;
+        }
         messages.send(player, "box.clearing");
-        // Allocate a fresh cell (current one is still occupied, so a different
-        // location is chosen), then move the box there and teleport.
-        terrain.findSite(allocator, store.occupiedCells()).thenAccept(site -> {
+
+        // Reset moves the box to a fresh, untouched natural site so it always sits
+        // on normal terrain (Paper 1.21 can't regenerate a chunk in place), strips
+        // the old build back to the natural ground, and drops the level to 1. The
+        // new cell is reserved atomically, so a reset can never collide with another box.
+        terrain.findSite(allocator, store.occupiedOrReservedCells(), reservation()).thenAccept(site -> {
+            Region oldRegion = box.region();
+            int oldFloorY = resetFloorY(world, box); // read before relocate() clears the home
+            Location holding = Bukkit.getWorlds().getFirst().getSpawnLocation();
+            box.members().forEach(m -> {
+                Player member = Bukkit.getPlayer(m.playerId());
+                if (member != null && insideBox(member, box)) {
+                    borders.clear(member);
+                    member.teleport(holding);
+                }
+            });
+            terrain.clearAbove(world, oldRegion, oldFloorY); // remove the abandoned build (background)
+
             store.unindex(box);
             box.relocate(site.gridX(), site.gridZ(), site.centerX(), site.centerZ());
             box.level(1);
-            store.index(box);
+            box.home(homeAt(site.spawn()));
+            store.index(box); // claims the new cell, releases the reservation
             store.save(box);
 
             terrain.placeStarter(box, site.spawn());
             if (player.isOnline()) {
-                player.teleportAsync(site.spawn());
-                borders.show(player, box);
+                player.teleportAsync(site.spawn()).thenRun(() -> {
+                    borders.show(player, box);
+                    messages.send(player, "box.reset");
+                });
             }
-            messages.send(player, "box.reset");
+        }).exceptionally(error -> {
+            plugin.getLogger().severe("Box reset failed for " + player.getName() + ": " + error.getMessage());
+            if (player.isOnline()) {
+                messages.send(player, "box.reset-failed");
+            }
+            return null;
         });
     }
 
@@ -470,6 +511,42 @@ public final class BoxService {
 
     public void teleportTo(Player player, Box box) {
         terrain.safeLocationAsync(box).thenAccept(player::teleportAsync);
+    }
+
+    private TerrainService.CellReservation reservation() {
+        return new TerrainService.CellReservation() {
+            @Override
+            public boolean reserve(long cellKey) {
+                return store.reserveCell(cellKey);
+            }
+
+            @Override
+            public void release(long cellKey) {
+                store.releaseCell(cellKey);
+            }
+        };
+    }
+
+    private BoxHome homeAt(Location l) {
+        return new BoxHome(l.getWorld().getName(), l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch());
+    }
+
+    /**
+     * The Y to rebuild a reset platform at: the ground beneath the box's stored
+     * spawn (set when the box was created), falling back to the natural surface
+     * just outside the claim for legacy boxes that predate stored homes.
+     */
+    private int resetFloorY(World world, Box box) {
+        Optional<BoxHome> home = box.home();
+        if (home.isPresent()) {
+            return (int) Math.floor(home.get().y()) - 1;
+        }
+        Region r = box.region();
+        return Math.min(
+                Math.min(world.getHighestBlockYAt(r.minX() - 2, r.minZ() - 2),
+                        world.getHighestBlockYAt(r.maxX() + 2, r.minZ() - 2)),
+                Math.min(world.getHighestBlockYAt(r.minX() - 2, r.maxZ() + 2),
+                        world.getHighestBlockYAt(r.maxX() + 2, r.maxZ() + 2)));
     }
 
     private Optional<Box> requireOwner(Player player) {

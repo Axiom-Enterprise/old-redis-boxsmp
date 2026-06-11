@@ -2,6 +2,7 @@ package com.boxsmp.plugin.region;
 
 import com.boxsmp.api.box.Box;
 import com.boxsmp.plugin.box.BoxStore;
+import com.boxsmp.plugin.world.BorderService;
 import com.boxsmp.plugin.world.BoxChunkService;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -27,11 +28,13 @@ public final class BoxPresenceListener implements Listener {
 
     private final BoxStore store;
     private final BoxChunkService chunks;
+    private final BorderService borders;
     private final Map<UUID, UUID> currentBox = new ConcurrentHashMap<>();
 
-    public BoxPresenceListener(BoxStore store, BoxChunkService chunks) {
+    public BoxPresenceListener(BoxStore store, BoxChunkService chunks, BorderService borders) {
         this.store = store;
         this.chunks = chunks;
+        this.borders = borders;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -77,7 +80,12 @@ public final class BoxPresenceListener implements Listener {
         }
         releaseIfEmpty(previous);
         if (boxId != null) {
-            store.byId(boxId).ifPresent(chunks::load);
+            store.byId(boxId).ifPresent(box -> {
+                chunks.load(box);
+                borders.show(player, box); // reliable on teleport, walk-in and relog
+            });
+        } else {
+            borders.clear(player); // stepped out of a box
         }
     }
 
