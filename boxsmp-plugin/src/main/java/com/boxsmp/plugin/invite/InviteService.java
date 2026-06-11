@@ -4,6 +4,7 @@ import com.boxsmp.api.box.Box;
 import com.boxsmp.api.invite.BoxInvite;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,8 +22,7 @@ public final class InviteService {
     }
 
     public BoxInvite create(Box box, UUID inviter, UUID target) {
-        BoxInvite invite = new BoxInvite(box.id(), box.name(), inviter, target,
-                Instant.now().plusSeconds(expirySeconds));
+        BoxInvite invite = new BoxInvite(box.id(), box.name(), inviter, target, Instant.now().plusSeconds(expirySeconds));
         byTarget.computeIfAbsent(target, k -> new ConcurrentHashMap<>()).put(box.id(), invite);
         return invite;
     }
@@ -34,9 +34,12 @@ public final class InviteService {
         }
         Instant now = Instant.now();
         invites.values().removeIf(i -> i.isExpired(now));
-        return invites.values().stream()
-                .filter(i -> i.boxName().equalsIgnoreCase(boxName))
-                .findFirst();
+        for (BoxInvite invite : invites.values()) {
+            if (invite.boxName().equalsIgnoreCase(boxName)) {
+                return Optional.of(invite);
+            }
+        }
+        return Optional.empty();
     }
 
     public List<String> pendingNames(UUID target) {
@@ -46,7 +49,11 @@ public final class InviteService {
         }
         Instant now = Instant.now();
         invites.values().removeIf(i -> i.isExpired(now));
-        return invites.values().stream().map(BoxInvite::boxName).toList();
+        List<String> names = new ArrayList<>();
+        for (BoxInvite invite : invites.values()) {
+            names.add(invite.boxName());
+        }
+        return names;
     }
 
     public void remove(UUID target, UUID boxId) {
@@ -65,7 +72,9 @@ public final class InviteService {
 
     public void sweep() {
         Instant now = Instant.now();
-        byTarget.values().forEach(m -> m.values().removeIf(i -> i.isExpired(now)));
+        for (Map<UUID, BoxInvite> invites : byTarget.values()) {
+            invites.values().removeIf(i -> i.isExpired(now));
+        }
         byTarget.values().removeIf(Map::isEmpty);
     }
 }

@@ -13,6 +13,7 @@ dependencies {
     compileOnly libs.placeholderapi
     compileOnly 'com.github.MilkBowl:VaultAPI:1.7.1'
     compileOnly libs.annotations
+    compileOnly libs.asp.api
 }
 
 def targetJavaVersion = 21
