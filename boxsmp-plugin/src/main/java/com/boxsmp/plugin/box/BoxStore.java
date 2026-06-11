@@ -26,6 +26,10 @@ public final class BoxStore {
     private final ConcurrentHashMap<UUID, UUID> byOwner = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, UUID> byMember = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, UUID> byCell = new ConcurrentHashMap<>();
+    // Cells claimed by an in-flight creation/reset. Only ever touched on the main
+    // server thread (allocation, async chunk callbacks and indexing all run there),
+    // so a plain set is enough — no atomics needed.
+    private final Set<Long> reservedCells = new HashSet<>();
 
     public BoxStore(BoxRepository repository, GridSpace grid) {
         this.repository = repository;
@@ -69,6 +73,28 @@ public final class BoxStore {
 
     public Set<Long> occupiedCells() {
         return new HashSet<>(byCell.keySet());
+    }
+
+    /** Occupied cells plus those reserved by an in-flight creation. */
+    public Set<Long> occupiedOrReservedCells() {
+        Set<Long> snapshot = new HashSet<>(byCell.keySet());
+        snapshot.addAll(reservedCells);
+        return snapshot;
+    }
+
+    /**
+     * Reserves a free cell. Returns {@code false} if the cell is already occupied
+     * by a box or reserved by another in-flight creation. Main-thread only.
+     */
+    public boolean reserveCell(long key) {
+        if (byCell.containsKey(key)) {
+            return false;
+        }
+        return reservedCells.add(key);
+    }
+
+    public void releaseCell(long key) {
+        reservedCells.remove(key);
     }
 
     /**
@@ -122,9 +148,11 @@ public final class BoxStore {
     }
 
     public void index(Box box) {
+        long cellKey = GridSpace.key(box.gridX(), box.gridZ());
         byId.put(box.id(), box);
         byOwner.put(box.owner(), box.id());
-        byCell.put(GridSpace.key(box.gridX(), box.gridZ()), box.id());
+        byCell.put(cellKey, box.id());
+        reservedCells.remove(cellKey); // the cell is now occupied for real
         for (BoxMember member : box.members()) {
             byMember.put(member.playerId(), box.id());
         }

@@ -30,7 +30,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public final class BoxSmpPlugin extends JavaPlugin {
 
@@ -82,7 +81,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
                 borders, economy, invites, messages, sync);
         GuiContext gui = new GuiContext(this, boxService, messages, guiConfig);
 
-        registerListeners(store, bypass, invites, boxService, chunkService);
+        registerListeners(store, bypass, invites, boxService, chunkService, borders);
         registerCommands(boxService, gui, store, bypass, sync);
         registerPlaceholders();
 
@@ -109,12 +108,12 @@ public final class BoxSmpPlugin extends JavaPlugin {
     }
 
     private void registerListeners(BoxStore store, BypassService bypass, InviteService invites,
-                                   BoxService boxService, BoxChunkService chunkService) {
+                                   BoxService boxService, BoxChunkService chunkService, BorderService borders) {
         var pm = getServer().getPluginManager();
         pm.registerEvents(new GuiListener(), this);
         pm.registerEvents(new ProtectionListener(store, bypass, messages), this);
         pm.registerEvents(new PlayerSessionListener(bypass, invites), this);
-        pm.registerEvents(new BoxPresenceListener(store, chunkService), this);
+        pm.registerEvents(new BoxPresenceListener(store, chunkService, borders), this);
     }
 
     private void ensureBoxWorld(String name) {
@@ -149,11 +148,11 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
     private ExecutorService newStorageExecutor(int threads) {
         ThreadFactory factory = new ThreadFactory() {
-            private final AtomicInteger counter = new AtomicInteger();
+            private int counter = 0;
 
             @Override
-            public Thread newThread(Runnable r) {
-                Thread thread = new Thread(r, "BoxSMP-Storage-" + counter.incrementAndGet());
+            public synchronized Thread newThread(Runnable r) {
+                Thread thread = new Thread(r, "BoxSMP-Storage-" + (++counter));
                 thread.setDaemon(true);
                 return thread;
             }

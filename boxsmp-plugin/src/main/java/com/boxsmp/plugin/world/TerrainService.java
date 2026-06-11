@@ -30,6 +30,19 @@ public final class TerrainService {
     public record Site(int gridX, int gridZ, int centerX, int centerZ, Location spawn) {
     }
 
+    /**
+     * Claim on a grid cell, used to stop two overlapping creations (whose async
+     * site searches interleave on the main thread) from settling on the same cell
+     * and producing two boxes stacked on the same patch of ground.
+     */
+    public interface CellReservation {
+        /** Reserve a free cell; returns false if already occupied or reserved. */
+        boolean reserve(long cellKey);
+
+        /** Release a cell reserved earlier (rejected site, or failure). */
+        void release(long cellKey);
+    }
+
     private final Plugin plugin;
     private final PluginConfig config;
 
@@ -50,24 +63,40 @@ public final class TerrainService {
      * Searches outward for a box cell whose starting chunk is on dry, sky-lit
      * land (no water, not in a cave), loading each candidate chunk async.
      */
-    public CompletableFuture<Site> findSite(BoxAllocator allocator, Set<Long> occupied) {
+    public CompletableFuture<Site> findSite(BoxAllocator allocator, Set<Long> occupied, CellReservation reservation) {
         Set<Long> tried = new HashSet<>(occupied);
-        return attempt(allocator, tried, config.siteMaxAttempts());
+        return attempt(allocator, tried, reservation, config.siteMaxAttempts());
     }
 
-    private CompletableFuture<Site> attempt(BoxAllocator allocator, Set<Long> tried, int remaining) {
+    private CompletableFuture<Site> attempt(BoxAllocator allocator, Set<Long> tried,
+                                            CellReservation reservation, int remaining) {
         BoxAllocator.Allocation cell = allocator.allocate(tried);
-        tried.add(GridSpace.key(cell.gridX(), cell.gridZ()));
+        long key = GridSpace.key(cell.gridX(), cell.gridZ());
+        tried.add(key);
+        // Claim the cell synchronously, before the async chunk load, so a second
+        // creation running in between can never pick the same cell.
+        if (!reservation.reserve(key)) {
+            return attempt(allocator, tried, reservation, remaining);
+        }
         World world = world();
-        return world.getChunkAtAsync(cell.centerX() >> 4, cell.centerZ() >> 4).thenCompose(chunk -> {
-            Location spawn = evaluate(world, cell.centerX(), cell.centerZ());
-            if (spawn != null || remaining <= 1) {
-                Location chosen = spawn != null ? spawn : surfaceCenter(world, cell.centerX(), cell.centerZ());
-                return CompletableFuture.completedFuture(
-                        new Site(cell.gridX(), cell.gridZ(), cell.centerX(), cell.centerZ(), chosen));
+        CompletableFuture<Site> result = world.getChunkAtAsync(cell.centerX() >> 4, cell.centerZ() >> 4)
+                .thenCompose(chunk -> {
+                    Location spawn = evaluate(world, cell.centerX(), cell.centerZ());
+                    if (spawn != null || remaining <= 1) {
+                        Location chosen = spawn != null ? spawn : surfaceCenter(world, cell.centerX(), cell.centerZ());
+                        return CompletableFuture.completedFuture(
+                                new Site(cell.gridX(), cell.gridZ(), cell.centerX(), cell.centerZ(), chosen));
+                    }
+                    reservation.release(key); // unsuitable (wet/cave) — free it for others
+                    return attempt(allocator, tried, reservation, remaining - 1);
+                });
+        // Never leak a reservation if the chunk load itself fails.
+        result.whenComplete((site, error) -> {
+            if (error != null) {
+                reservation.release(key);
             }
-            return attempt(allocator, tried, remaining - 1);
         });
+        return result;
     }
 
     /** Returns a safe spawn for the cell, or null if the area is unsuitable. */
@@ -187,22 +216,52 @@ public final class TerrainService {
     }
 
     private void placeChest(World world, Region region, Location spawn) {
+        List<ItemStack> items = config.starterChestItems();
+        if (items.isEmpty()) {
+            plugin.getLogger().warning("Starter chest is enabled but no items are configured; skipping chest.");
+            return;
+        }
         int chestX = spawn.getBlockX();
         int chestZ = spawn.getBlockZ() + 1; // spawn faces +Z (yaw 0) => directly in front
-        if (chestZ > region.maxZ()) {
-            chestZ = spawn.getBlockZ() - 1;
+        if (chestZ < region.minZ() || chestZ > region.maxZ()) {
+            chestZ = spawn.getBlockZ() - 1; // fall back to directly behind the owner
         }
         if (chestZ < region.minZ() || chestZ > region.maxZ()) {
-            chestZ = spawn.getBlockZ();
+            chestZ = spawn.getBlockZ(); // single-column box: share the spawn column
         }
-        Block ground = world.getHighestBlockAt(chestX, chestZ);
-        Block chestBlock = ground.getRelative(0, 1, 0);
+        // Place the chest at the owner's foot level so it always sits beside them,
+        // independent of the neighbouring column's natural height. Give it a solid
+        // block to rest on if the adjacent column dips below the spawn.
+        Block chestBlock = world.getBlockAt(chestX, spawn.getBlockY(), chestZ);
+        Block support = chestBlock.getRelative(0, -1, 0);
+        if (!support.getType().isSolid()) {
+            support.setType(Material.DIRT, false);
+        }
         chestBlock.setType(Material.CHEST, false);
-        if (chestBlock.getState() instanceof Chest chest) {
-            List<ItemStack> items = config.starterChestItems();
+
+        // Write items straight to the live tile entity. The previous code added to
+        // the live inventory but then called update(), which restored the empty
+        // snapshot captured by getState() and silently wiped the items.
+        if (chestBlock.getState(false) instanceof Chest chest) {
             chest.getBlockInventory().addItem(items.toArray(new ItemStack[0]));
-            chest.update(true, false);
         }
+    }
+
+    /**
+     * Strips everything a player built above the natural ground ({@code floorY})
+     * back to air, leaving the natural terrain at and below {@code floorY}
+     * untouched. Runs in the background across ticks via {@link RegionWorker}.
+     * Used by box reset to remove an abandoned build while keeping the world
+     * looking natural (Paper 1.21 can no longer regenerate a chunk in place).
+     */
+    public CompletableFuture<Void> clearAbove(World world, Region region, int floorY) {
+        int minY = Math.max(world.getMinHeight(), floorY + 1);
+        int maxY = world.getMaxHeight() - 1;
+        if (minY > maxY) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return RegionWorker.process(plugin, world, region, minY, maxY, config.blocksPerTick(),
+                block -> Material.AIR);
     }
 
     private void placeTree(World world, Region region, Location spawn) {
