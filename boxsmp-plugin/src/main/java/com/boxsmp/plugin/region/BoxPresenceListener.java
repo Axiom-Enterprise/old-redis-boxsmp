@@ -2,17 +2,22 @@ package com.boxsmp.plugin.region;
 
 import com.boxsmp.api.box.Box;
 import com.boxsmp.plugin.box.BoxStore;
+import com.boxsmp.plugin.config.PluginConfig;
 import com.boxsmp.plugin.world.BorderService;
 import com.boxsmp.plugin.world.BoxChunkService;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.plugin.Plugin;
 
 import java.util.Map;
 import java.util.Objects;
@@ -29,12 +34,17 @@ public final class BoxPresenceListener implements Listener {
     private final BoxStore store;
     private final BoxChunkService chunks;
     private final BorderService borders;
+    private final PluginConfig config;
+    private final Plugin plugin;
     private final Map<UUID, UUID> currentBox = new ConcurrentHashMap<>();
 
-    public BoxPresenceListener(BoxStore store, BoxChunkService chunks, BorderService borders) {
+    public BoxPresenceListener(BoxStore store, BoxChunkService chunks, BorderService borders,
+                               PluginConfig config, Plugin plugin) {
         this.store = store;
         this.chunks = chunks;
         this.borders = borders;
+        this.config = config;
+        this.plugin = plugin;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -56,13 +66,44 @@ public final class BoxPresenceListener implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        update(event.getPlayer(), event.getPlayer().getLocation());
+        Player player = event.getPlayer();
+        Location spawn = config.serverSpawn();
+        // Players always land at the global spawn on join — box chunks stay
+        // unloaded until they run /box go. Defer a tick so the teleport and the
+        // border clear stick after the join handshake settles.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (spawn != null) {
+                player.teleportAsync(spawn);
+                borders.clear(player);
+            } else {
+                // No spawn configured yet; just sync border to wherever they are.
+                update(player, player.getLocation());
+            }
+        });
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID previous = currentBox.remove(event.getPlayer().getUniqueId());
         releaseIfEmpty(previous);
+    }
+
+    // Death/respawn and dimension changes make the client drop the per-player
+    // world border, so reapply it once the player is at their new location.
+    // The respawn location isn't live until after the event, hence the +1 tick.
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> update(player, player.getLocation()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> update(player, player.getLocation()));
     }
 
     private void update(Player player, Location loc) {
@@ -75,15 +116,18 @@ public final class BoxPresenceListener implements Listener {
         UUID previous = boxId == null
                 ? currentBox.remove(player.getUniqueId())
                 : currentBox.put(player.getUniqueId(), boxId);
-        if (Objects.equals(previous, boxId)) {
-            return;
+        if (!Objects.equals(previous, boxId)) {
+            releaseIfEmpty(previous);
+            if (boxId != null) {
+                store.byId(boxId).ifPresent(chunks::load);
+            }
         }
-        releaseIfEmpty(previous);
+        // Reapply the border on every update, not just on box change: the border
+        // is per-player client state that vanilla wipes on respawn/world change,
+        // and it must be re-shown even when the player stays in the same box.
+        // findAt matches any box, so /tpa into another player's box shows theirs.
         if (boxId != null) {
-            store.byId(boxId).ifPresent(box -> {
-                chunks.load(box);
-                borders.show(player, box); // reliable on teleport, walk-in and relog
-            });
+            store.byId(boxId).ifPresent(box -> borders.show(player, box));
         } else {
             borders.clear(player); // stepped out of a box
         }

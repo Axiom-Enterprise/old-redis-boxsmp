@@ -22,6 +22,8 @@ import com.boxsmp.plugin.util.Sync;
 import com.boxsmp.plugin.world.BorderService;
 import com.boxsmp.plugin.world.BoxChunkService;
 import com.boxsmp.plugin.world.TerrainService;
+import com.github.retrooper.packetevents.PacketEvents;
+import io.github.retrooper.packetevents.factory.spigot.SpigotPacketEventsBuilder;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -43,7 +45,15 @@ public final class BoxSmpPlugin extends JavaPlugin {
     private EconomyHook economy;
 
     @Override
+    public void onLoad() {
+        // PacketEvents must be built and loaded in onLoad; init() happens in onEnable.
+        PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+        PacketEvents.getAPI().load();
+    }
+
+    @Override
     public void onEnable() {
+        PacketEvents.getAPI().init();
         this.config = new PluginConfig(this);
         this.messages = new Messages(this);
         this.guiConfig = new GuiConfig(this);
@@ -92,6 +102,9 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (PacketEvents.getAPI() != null) {
+            PacketEvents.getAPI().terminate();
+        }
         if (repository != null) {
             repository.close();
         }
@@ -113,7 +126,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
         pm.registerEvents(new GuiListener(), this);
         pm.registerEvents(new ProtectionListener(store, bypass, messages), this);
         pm.registerEvents(new PlayerSessionListener(bypass, invites), this);
-        pm.registerEvents(new BoxPresenceListener(store, chunkService, borders), this);
+        pm.registerEvents(new BoxPresenceListener(store, chunkService, borders, config, this), this);
     }
 
     private void ensureBoxWorld(String name) {
@@ -141,7 +154,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
     private void registerPlaceholders() {
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            new BoxPlaceholders(store, getPluginMeta().getVersion()).register();
+            new BoxPlaceholders(store, config, economy, getPluginMeta().getVersion()).register();
             getLogger().info("Registered PlaceholderAPI expansion 'boxsmp'.");
         }
     }

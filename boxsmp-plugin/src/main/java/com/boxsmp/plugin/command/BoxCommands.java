@@ -103,9 +103,25 @@ public final class BoxCommands {
         service.home(player);
     }
 
-    @Subcommand({"teleport", "go"})
+    @Subcommand({"teleport", "tp"})
     public void teleport(Player player) {
         service.teleportToBox(player);
+    }
+
+    @Subcommand("go")
+    public void go(Player player) {
+        service.go(player);
+    }
+
+    @Subcommand("spawn")
+    public void spawn(Player player) {
+        service.spawn(player);
+    }
+
+    @Subcommand("setspawn")
+    @CommandPermission("boxsmp.admin.setspawn")
+    public void setSpawn(Player player) {
+        service.setServerSpawn(player);
     }
 
     @Subcommand("level")

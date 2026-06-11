@@ -3,8 +3,11 @@ package com.boxsmp.plugin.config;
 import com.boxsmp.api.geometry.Region;
 import com.boxsmp.persistence.StorageSettings;
 import com.boxsmp.persistence.StorageType;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.TreeType;
+import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -39,6 +42,12 @@ public final class PluginConfig {
     private int blocksPerTick;
     private int leaderboardSize;
     private int resetConfirmSeconds;
+    private int resetDailyLimit;
+    private int expansionBaseSide;
+    private int expansionStep;
+    private int expansionMaxLevel;
+    private int expansionMaxChunks;
+    private Location serverSpawn;
     private int waterClearance;
     private int siteMaxAttempts;
     private boolean starterTreeEnabled;
@@ -107,6 +116,16 @@ public final class PluginConfig {
         this.blocksPerTick = Math.max(1000, c.getInt("region-clear.blocks-per-tick", 20_000));
         this.leaderboardSize = Math.max(1, c.getInt("leaderboard.size", 10));
         this.resetConfirmSeconds = Math.max(1, c.getInt("reset.confirm-seconds", 30));
+        this.resetDailyLimit = c.getInt("reset.daily-limit", 3);
+
+        ConfigurationSection expansion = c.getConfigurationSection("expansion");
+        this.expansionBaseSide = expansion != null ? Math.max(1, expansion.getInt("base-side", 4)) : 4;
+        this.expansionStep = expansion != null ? Math.max(1, expansion.getInt("step", 2)) : 2;
+        this.expansionMaxLevel = expansion != null ? Math.max(1, expansion.getInt("max-level", 100)) : 100;
+        this.expansionMaxChunks = expansion != null ? Math.max(1, expansion.getInt("max-chunks", 16)) : 16;
+
+        this.serverSpawn = parseServerSpawn(c.getConfigurationSection("server-spawn"));
+
         this.waterClearance = Math.max(0, c.getInt("safe-spawn.water-clearance", 3));
         this.siteMaxAttempts = Math.max(1, c.getInt("site-search.max-attempts", 32));
 
@@ -158,6 +177,56 @@ public final class PluginConfig {
 
     public double expansionCost(int currentLevel) {
         return baseCost * Math.pow(costMultiplier, Math.max(0, currentLevel - 1));
+    }
+
+    private Location parseServerSpawn(ConfigurationSection s) {
+        if (s == null || !s.isSet("world")) {
+            return null;
+        }
+        World world = Bukkit.getWorld(s.getString("world", ""));
+        if (world == null) {
+            return null;
+        }
+        return new Location(world,
+                s.getDouble("x"), s.getDouble("y"), s.getDouble("z"),
+                (float) s.getDouble("yaw"), (float) s.getDouble("pitch"));
+    }
+
+    /** Persists a new global server spawn to config.yml and updates the cache. */
+    public void setServerSpawn(Location loc) {
+        this.serverSpawn = loc.clone();
+        var c = plugin.getConfig();
+        c.set("server-spawn.world", loc.getWorld().getName());
+        c.set("server-spawn.x", loc.getX());
+        c.set("server-spawn.y", loc.getY());
+        c.set("server-spawn.z", loc.getZ());
+        c.set("server-spawn.yaw", (double) loc.getYaw());
+        c.set("server-spawn.pitch", (double) loc.getPitch());
+        plugin.saveConfig();
+    }
+
+    public Location serverSpawn() {
+        return serverSpawn == null ? null : serverSpawn.clone();
+    }
+
+    public int resetDailyLimit() {
+        return resetDailyLimit;
+    }
+
+    public int expansionBaseSide() {
+        return expansionBaseSide;
+    }
+
+    public int expansionStep() {
+        return expansionStep;
+    }
+
+    public int expansionMaxLevel() {
+        return expansionMaxLevel;
+    }
+
+    public int expansionMaxChunks() {
+        return expansionMaxChunks;
     }
 
     public StorageSettings storageSettings() {

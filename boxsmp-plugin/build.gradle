@@ -8,6 +8,7 @@ dependencies {
     implementation libs.caffeine
     implementation libs.lamp.common
     implementation libs.lamp.bukkit
+    implementation libs.packetevents
 
     compileOnly libs.paper.api
     compileOnly libs.placeholderapi
@@ -60,10 +61,14 @@ shadowJar {
     relocate 'org.mongodb', "${base}.mongodb"
     relocate 'com.mongodb', "${base}.mongo"
     relocate 'org.bson', "${base}.bson"
+    relocate 'com.github.retrooper.packetevents', "${base}.packetevents.api"
+    relocate 'io.github.retrooper.packetevents', "${base}.packetevents.impl"
 
     minimize {
         // Lamp loads many classes reflectively; never strip it.
         exclude(dependency('io.github.revxrsal:.*:.*'))
+        // PacketEvents resolves wrappers/NMS adapters reflectively; keep it whole.
+        exclude(dependency('com.github.retrooper:.*:.*'))
         exclude(dependency('org.xerial:sqlite-jdbc:.*'))
         exclude(dependency('com.h2database:h2:.*'))
         exclude(dependency('com.mysql:mysql-connector-j:.*'))

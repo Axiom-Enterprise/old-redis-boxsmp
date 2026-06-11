@@ -18,12 +18,17 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class BoxService {
@@ -39,6 +44,17 @@ public final class BoxService {
     private final Messages messages;
     private final Sync sync;
     private final Map<UUID, Long> pendingReset = new ConcurrentHashMap<>();
+    private final Map<UUID, ResetUsage> resetUsage = new ConcurrentHashMap<>();
+
+    /** Per-player daily reset tally; rolls over when the calendar day changes. */
+    private static final class ResetUsage {
+        private LocalDate day;
+        private int used;
+
+        ResetUsage(LocalDate day) {
+            this.day = day;
+        }
+    }
 
     public BoxService(JavaPlugin plugin, PluginConfig config, BoxStore store, BoxAllocator allocator, TerrainService terrain, BorderService borders, EconomyHook economy, InviteService invites, Messages messages, Sync sync) {
         this.plugin = plugin;
@@ -113,8 +129,17 @@ public final class BoxService {
             return;
         }
         Box box = owned.get();
-        if (!BoxDimensions.canGrow(box.level())) {
+        int nextLevel = box.level() + 1;
+        int nextSide = BoxDimensions.sideForLevel(nextLevel,
+                config.expansionBaseSide(), config.expansionStep(), config.expansionMaxLevel());
+        int nextChunks = BoxDimensions.chunksForSide(nextSide);
+        // Apply whichever cap (level or chunk span) bites first.
+        if (nextLevel > config.expansionMaxLevel()) {
             messages.send(player, "expand.maxed");
+            return;
+        }
+        if (nextChunks > config.expansionMaxChunks()) {
+            messages.send(player, "expand.chunk-cap", "chunks", config.expansionMaxChunks());
             return;
         }
         double cost = config.expansionCost(box.level());
@@ -130,7 +155,7 @@ public final class BoxService {
             economy.withdraw(player, cost);
         }
         box.level(box.level() + 1);
-        borders.show(player, box);
+        refreshBordersInside(box); // the bigger border must reach every member inside, not just the owner
         store.save(box);
         messages.send(player, "expand.success",
                 "size", box.sizeLabel(), "level", box.level(), "cost", economy.format(cost));
@@ -144,7 +169,7 @@ public final class BoxService {
         Box box = owned.get();
 
         Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
-        box.members().forEach(m -> {
+        for (var m : box.members()) {
             Player member = Bukkit.getPlayer(m.playerId());
             if (member != null) {
                 borders.clear(member);
@@ -152,7 +177,7 @@ public final class BoxService {
                     member.teleport(spawn);
                 }
             }
-        });
+        }
         store.unindex(box);
         store.deletePersistent(box.id());
         messages.send(player, "box.disbanded");
@@ -163,9 +188,67 @@ public final class BoxService {
         if (owned.isEmpty()) {
             return;
         }
+        int limit = dailyResetLimit(player);
+        if (limit >= 0 && resetsUsedToday(player.getUniqueId()) >= limit) {
+            messages.send(player, "box.reset-limit", "limit", limit);
+            return;
+        }
         long window = config.resetConfirmSeconds() * 1000L;
         pendingReset.put(player.getUniqueId(), System.currentTimeMillis() + window);
-        messages.send(player, "box.reset-confirm", "seconds", config.resetConfirmSeconds());
+        int remaining = limit < 0 ? -1 : limit - resetsUsedToday(player.getUniqueId());
+        messages.send(player, "box.reset-confirm",
+                "seconds", config.resetConfirmSeconds(),
+                "remaining", remaining < 0 ? "∞" : String.valueOf(remaining));
+    }
+
+    /**
+     * Effective resets a player may perform per day: the highest
+     * {@code boxsmp.reset.<n>} permission they hold (or {@code boxsmp.reset.unlimited}),
+     * falling back to the config default. A negative result means unlimited.
+     */
+    private int dailyResetLimit(Player player) {
+        int limit = config.resetDailyLimit();
+        boolean overridden = false;
+        for (PermissionAttachmentInfo info : player.getEffectivePermissions()) {
+            if (!info.getValue()) {
+                continue;
+            }
+            String perm = info.getPermission().toLowerCase(java.util.Locale.ROOT);
+            if (!perm.startsWith("boxsmp.reset.")) {
+                continue;
+            }
+            String suffix = perm.substring("boxsmp.reset.".length());
+            if (suffix.equals("unlimited") || suffix.equals("*")) {
+                return -1;
+            }
+            try {
+                int value = Integer.parseInt(suffix);
+                limit = overridden ? Math.max(limit, value) : value;
+                overridden = true;
+            } catch (NumberFormatException ignored) {
+                // non-numeric reset permission node; skip it
+            }
+        }
+        return limit;
+    }
+
+    private int resetsUsedToday(UUID playerId) {
+        ResetUsage usage = resetUsage.get(playerId);
+        LocalDate today = LocalDate.now();
+        if (usage == null || !usage.day.equals(today)) {
+            return 0;
+        }
+        return usage.used;
+    }
+
+    private void recordReset(UUID playerId) {
+        LocalDate today = LocalDate.now();
+        ResetUsage usage = resetUsage.get(playerId);
+        if (usage == null || !usage.day.equals(today)) {
+            usage = new ResetUsage(today);
+            resetUsage.put(playerId, usage);
+        }
+        usage.used++;
     }
 
     public void resetConfirm(Player player) {
@@ -184,6 +267,14 @@ public final class BoxService {
             messages.send(player, "box.reset-failed");
             return;
         }
+        // Re-check the daily cap at confirm time (it may have been hit meanwhile),
+        // then count this reset against today's allowance.
+        int limit = dailyResetLimit(player);
+        if (limit >= 0 && resetsUsedToday(player.getUniqueId()) >= limit) {
+            messages.send(player, "box.reset-limit", "limit", limit);
+            return;
+        }
+        recordReset(player.getUniqueId());
         messages.send(player, "box.clearing");
 
         // Reset moves the box to a fresh, untouched natural site so it always sits
@@ -194,13 +285,13 @@ public final class BoxService {
             Region oldRegion = box.region();
             int oldFloorY = resetFloorY(world, box); // read before relocate() clears the home
             Location holding = Bukkit.getWorlds().getFirst().getSpawnLocation();
-            box.members().forEach(m -> {
+            for (var m : box.members()) {
                 Player member = Bukkit.getPlayer(m.playerId());
                 if (member != null && insideBox(member, box)) {
                     borders.clear(member);
                     member.teleport(holding);
                 }
-            });
+            }
             terrain.clearAbove(world, oldRegion, oldFloorY); // remove the abandoned build (background)
 
             store.unindex(box);
@@ -416,6 +507,62 @@ public final class BoxService {
         });
     }
 
+    /**
+     * Loads the player's box on demand: pre-generates its chunks asynchronously
+     * so the world is ready, then teleports in. Box chunks are never force-loaded
+     * at join, so this is the entry point that brings an island online.
+     */
+    public void go(Player player) {
+        Optional<Box> current = store.boxOf(player.getUniqueId());
+        if (current.isEmpty()) {
+            messages.send(player, "box.not-member");
+            return;
+        }
+        Box box = current.get();
+        World world = Bukkit.getWorld(box.world());
+        if (world == null) {
+            messages.send(player, "box.reset-failed");
+            return;
+        }
+        messages.send(player, "box.loading");
+        Region r = box.region();
+        List<CompletableFuture<?>> pending = new ArrayList<>();
+        for (int cx = r.minX() >> 4; cx <= (r.maxX() >> 4); cx++) {
+            for (int cz = r.minZ() >> 4; cz <= (r.maxZ() >> 4); cz++) {
+                pending.add(world.getChunkAtAsync(cx, cz));
+            }
+        }
+        CompletableFuture.allOf(pending.toArray(new CompletableFuture[0])).whenComplete((v, err) -> sync.run(() -> {
+            if (player.isOnline()) {
+                // Presence listener adds the chunk ticket + border on arrival;
+                // teleportToBox handles home/safe-spot resolution and messaging.
+                teleportToBox(player);
+            }
+        }));
+    }
+
+    /** Teleports a player to the configured global spawn (or world spawn fallback). */
+    public void spawn(Player player) {
+        Location target = config.serverSpawn();
+        if (target == null) {
+            target = Bukkit.getWorlds().getFirst().getSpawnLocation();
+        }
+        Location destination = target;
+        destination.getWorld().getChunkAtAsync(destination).whenComplete((c, err) -> sync.run(() -> {
+            if (player.isOnline()) {
+                player.teleportAsync(destination);
+                borders.clear(player);
+                messages.send(player, "spawn.teleported");
+            }
+        }));
+    }
+
+    /** Admin: stores the player's current location as the global server spawn. */
+    public void setServerSpawn(Player player) {
+        config.setServerSpawn(player.getLocation());
+        messages.send(player, "spawn.set");
+    }
+
     public void invite(Player owner, String targetName) {
         Optional<Box> owned = requireOwner(owner);
         if (owned.isEmpty()) {
@@ -491,7 +638,7 @@ public final class BoxService {
 
     public void adminDelete(Box box) {
         Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
-        box.members().forEach(m -> {
+        for (var m : box.members()) {
             Player member = Bukkit.getPlayer(m.playerId());
             if (member != null) {
                 borders.clear(member);
@@ -499,7 +646,7 @@ public final class BoxService {
                     member.teleport(spawn);
                 }
             }
-        });
+        }
         store.unindex(box);
         store.deletePersistent(box.id());
     }
@@ -561,5 +708,15 @@ public final class BoxService {
     public boolean insideBox(Player player, Box box) {
         Location l = player.getLocation();
         return box.region().contains(l.getWorld().getName(), l.getBlockX(), l.getBlockZ());
+    }
+
+    /** Re-show the border to every online member currently standing in the box. */
+    private void refreshBordersInside(Box box) {
+        for (var m : box.members()) {
+            Player member = Bukkit.getPlayer(m.playerId());
+            if (member != null && insideBox(member, box)) {
+                borders.show(member, box);
+            }
+        }
     }
 }

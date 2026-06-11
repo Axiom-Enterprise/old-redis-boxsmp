@@ -27,8 +27,14 @@ box:
   level: "&7Box level: &e{level}"
   size: "&7Box size: &e{size}&7 ({blocks} blocks)"
   clearing: "&7Clearing the box terrain in the background..."
-  reset-confirm: "&eThis will reset your box to a fresh 4x4. Type &6/box reset confirm&e within {seconds}s to proceed."
+  loading: "&7Loading your box... this may take a moment."
+  reset-confirm: "&eThis will reset your box to a fresh 4x4. Type &6/box reset confirm&e within {seconds}s to proceed. &7(resets left today: {remaining})"
   reset-no-pending: "&cYou have no pending reset. Type &e/box reset&c first."
+  reset-limit: "&cYou have reached your daily reset limit ({limit}). Try again tomorrow."
+
+spawn:
+  set: "&aServer spawn set to your current location."
+  teleported: "&aTeleported to spawn."
 
 invite:
   usage: "&cUsage: /box invite <player>"
@@ -59,6 +65,7 @@ ban:
 
 expand:
   maxed: "&cYour box is already at the maximum size (202x202)."
+  chunk-cap: "&cYour box has reached the maximum span of &e{chunks}&c chunks."
   no-money: "&cYou need &e{cost}&c to expand. You don't have enough."
   success: "&aBox expanded to &e{size}&a (level &e{level}&a) for &e{cost}&a."
   economy-missing: "&cEconomy is not available on this server."

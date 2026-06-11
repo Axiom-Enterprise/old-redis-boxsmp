@@ -44,6 +44,30 @@ leaderboard:
 
 reset:
   confirm-seconds: 30
+  # Default number of box resets a player may perform per calendar day.
+  # Override per-player with the permission node boxsmp.reset.<n>
+  # (e.g. boxsmp.reset.10), or boxsmp.reset.unlimited. Set to -1 here for
+  # unlimited by default, 0 to disable resets.
+  daily-limit: 3
+
+# Box scaling and the caps that bound /box expand and upgrades.
+# A box side grows: base-side + step * (level - 1). Expansion stops at
+# whichever limit is reached first — max-level or max-chunks (side / 16).
+expansion:
+  base-side: 4
+  step: 2
+  max-level: 100
+  max-chunks: 16
+
+# Global spawn players are sent to on join (and via /box spawn). Leave unset
+# and configure it in-game with /box setspawn — it is written here automatically.
+# server-spawn:
+#   world: world
+#   x: 0.5
+#   y: 100.0
+#   z: 0.5
+#   yaw: 0.0
+#   pitch: 0.0
 
 # Safe-spawn search when teleporting into a box (natural world).
 safe-spawn:
