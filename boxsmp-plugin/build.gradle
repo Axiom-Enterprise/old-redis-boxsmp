@@ -37,9 +37,13 @@ shadowJar {
     archiveClassifier.set('')
     archiveBaseName.set('BoxSMP')
 
-    // Paper's plugin remapper rejects jars with duplicate zip entries. Merge the
-    // JDBC/driver service files and drop the duplicated metadata bundled by the
-    // shaded dependencies (multiple LICENSE files, native-image configs, etc.).
+    // Paper's plugin remapper rejects jars with duplicate zip entries. PacketEvents'
+    // spigot artifact ships its own plugin.yml; keep the first occurrence (this
+    // module's processed plugin.yml is added before dependencies) so ours wins.
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    // Merge the JDBC/driver service files and drop the duplicated metadata bundled
+    // by the shaded dependencies (multiple LICENSE files, native-image configs, etc.).
     mergeServiceFiles()
     exclude 'META-INF/LICENSE'
     exclude 'META-INF/LICENSE.txt'
