@@ -33,13 +33,16 @@ public final class InviteService {
         if (invites == null) {
             return Optional.empty();
         }
+
         Instant now = Instant.now();
         invites.values().removeIf(i -> i.isExpired(now));
+
         for (BoxInvite invite : invites.values()) {
             if (invite.boxName().equalsIgnoreCase(boxName)) {
                 return Optional.of(invite);
             }
         }
+
         return Optional.empty();
     }
 

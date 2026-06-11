@@ -113,7 +113,7 @@ public final class BoxCommands {
         service.go(player);
     }
 
-    @Subcommand("spawn")
+    @Command("spawn")
     public void spawn(Player player) {
         service.spawn(player);
     }
