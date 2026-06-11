@@ -11,7 +11,6 @@ mongodb = "5.2.1"
 caffeine = "3.1.8"
 annotations = "26.0.1"
 lamp = "4.0.0-rc.16"
-asp = "4.1.0"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
@@ -27,4 +26,3 @@ caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "c
 annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
 lamp-common = { module = "io.github.revxrsal:lamp.common", version.ref = "lamp" }
 lamp-bukkit = { module = "io.github.revxrsal:lamp.bukkit", version.ref = "lamp" }
-asp-api = { module = "com.infernalsuite.asp:api", version.ref = "asp" }

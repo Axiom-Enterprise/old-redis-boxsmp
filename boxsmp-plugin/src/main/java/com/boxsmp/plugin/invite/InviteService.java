@@ -22,7 +22,8 @@ public final class InviteService {
     }
 
     public BoxInvite create(Box box, UUID inviter, UUID target) {
-        BoxInvite invite = new BoxInvite(box.id(), box.name(), inviter, target, Instant.now().plusSeconds(expirySeconds));
+        BoxInvite invite = new BoxInvite(box.id(), box.name(), inviter, target,
+                Instant.now().plusSeconds(expirySeconds));
         byTarget.computeIfAbsent(target, k -> new ConcurrentHashMap<>()).put(box.id(), invite);
         return invite;
     }
@@ -49,7 +50,7 @@ public final class InviteService {
         }
         Instant now = Instant.now();
         invites.values().removeIf(i -> i.isExpired(now));
-        List<String> names = new ArrayList<>();
+        List<String> names = new ArrayList<>(invites.size());
         for (BoxInvite invite : invites.values()) {
             names.add(invite.boxName());
         }
