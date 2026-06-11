@@ -7,9 +7,14 @@ import org.bukkit.Material;
 import org.bukkit.TreeType;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -109,6 +114,25 @@ public final class PluginConfig {
         this.starterTreeType = parseTreeType(c.getString("starter.tree.type", "TREE"));
         this.starterChestEnabled = c.getBoolean("starter.chest.enabled", true);
         this.starterChestItems = parseItems(c.getMapList("starter.chest.items"));
+        if (starterChestEnabled && starterChestItems.isEmpty()) {
+            this.starterChestItems = parseItems(bundledMapList("starter.chest.items"));
+            if (!starterChestItems.isEmpty()) {
+                plugin.getLogger().warning("starter.chest.items was empty or malformed on disk; using bundled defaults.");
+            }
+        }
+    }
+
+    private List<Map<?, ?>> bundledMapList(String path) {
+        InputStream in = plugin.getResource("config.yml");
+        if (in == null) {
+            return List.of();
+        }
+        try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+            return YamlConfiguration.loadConfiguration(reader).getMapList(path);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not read bundled config.yml for path " + path + ": " + e.getMessage());
+            return List.of();
+        }
     }
 
     private TreeType parseTreeType(String name) {

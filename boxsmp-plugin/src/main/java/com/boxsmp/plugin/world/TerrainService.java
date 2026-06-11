@@ -201,7 +201,7 @@ public final class TerrainService {
         if (chestBlock.getState() instanceof Chest chest) {
             List<ItemStack> items = config.starterChestItems();
             chest.getBlockInventory().addItem(items.toArray(new ItemStack[0]));
-            chest.update();
+            chest.update(true, false);
         }
     }
 
