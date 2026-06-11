@@ -15,24 +15,18 @@ storage:
     collection: "boxes"
   threads: 4
 
-# World players are sent to when they leave or disband a box.
-spawn-world: "world"
+box-world: "world"
 
-# Per-box worlds. Each box is its own world loaded on demand and unloaded when empty.
-world:
-  # auto = use Advanced Slime Paper if present, otherwise per-world Bukkit worlds.
-  # Force with 'slime' or 'bukkit'.
-  backend: auto
-  environment: NORMAL
-  difficulty: normal
-  pvp: false
-  allow-monsters: true
-  allow-animals: true
-  default-biome: "minecraft:plains"
-  spawn: { x: 0, y: 64, z: 0 }
-  platform:
-    material: GRASS_BLOCK
-    radius: 2
+spawn-region:
+  world: "world"
+  min: { x: -511, y: -64, z: -508 }
+  max: { x: 705, y: 319, z: 257 }
+  safe-distance: 2000
+
+allocation:
+  spacing: 512
+  floor-y: 100
+  floor-material: GRASS_BLOCK
 
 economy:
   enabled: true
@@ -42,19 +36,33 @@ economy:
 invite:
   expiry-seconds: 60
 
+region-clear:
+  blocks-per-tick: 20000
+
 leaderboard:
   size: 10
 
 reset:
   confirm-seconds: 30
 
-# Starter content placed on the platform when a box is created.
+# Safe-spawn search when teleporting into a box (natural world).
+safe-spawn:
+  # Minimum number of blocks the spawn point must be away from any water/lava.
+  water-clearance: 3
+
+# How many grid cells to try when looking for a dry, sky-lit (non-cave) site.
+site-search:
+  max-attempts: 32
+
+# Starter content placed inside the 4x4 when a box is created.
 starter:
   tree:
     enabled: true
+    # Any org.bukkit.TreeType (TREE, BIG_TREE, BIRCH, REDWOOD, ACACIA, JUNGLE...)
     type: TREE
   chest:
     enabled: true
+    # Placed directly in front of the owner. Items are fully configurable.
     items:
       - { material: OAK_SAPLING, amount: 4 }
       - { material: BREAD, amount: 16 }

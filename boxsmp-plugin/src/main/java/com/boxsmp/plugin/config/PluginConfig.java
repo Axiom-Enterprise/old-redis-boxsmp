@@ -1,21 +1,15 @@
 package com.boxsmp.plugin.config;
 
+import com.boxsmp.api.geometry.Region;
 import com.boxsmp.persistence.StorageSettings;
 import com.boxsmp.persistence.StorageType;
-import com.boxsmp.plugin.world.WorldSettings;
 import org.bukkit.Material;
 import org.bukkit.TreeType;
-import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -27,14 +21,25 @@ public final class PluginConfig {
 
     private StorageSettings storageSettings;
     private int storageThreads;
-    private String spawnWorld;
+    private String boxWorld;
+    private Region spawnRegion;
+    private int spawnSafeDistance;
+    private int gridSpacing;
+    private int floorY;
+    private Material floorMaterial;
     private boolean economyEnabled;
     private double baseCost;
     private double costMultiplier;
     private int inviteExpirySeconds;
+    private int blocksPerTick;
     private int leaderboardSize;
     private int resetConfirmSeconds;
-    private WorldSettings worldSettings;
+    private int waterClearance;
+    private int siteMaxAttempts;
+    private boolean starterTreeEnabled;
+    private TreeType starterTreeType;
+    private boolean starterChestEnabled;
+    private List<ItemStack> starterChestItems;
 
     public PluginConfig(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -43,27 +48,12 @@ public final class PluginConfig {
 
     public void reload() {
         plugin.saveDefaultConfig();
+        // Write any keys added in newer versions back to the file, then reload.
         ConfigUpdater.mergeDefaults(plugin, "config.yml");
         plugin.reloadConfig();
         FileConfiguration c = plugin.getConfig();
 
-        this.storageSettings = readStorage(c.getConfigurationSection("storage"));
-        this.storageThreads = Math.max(1, c.getConfigurationSection("storage").getInt("threads", 4));
-        this.spawnWorld = c.getString("spawn-world", "world");
-
-        ConfigurationSection eco = c.getConfigurationSection("economy");
-        this.economyEnabled = eco.getBoolean("enabled", true);
-        this.baseCost = eco.getDouble("base-cost", 1000.0);
-        this.costMultiplier = eco.getDouble("multiplier", 1.15);
-
-        this.inviteExpirySeconds = c.getInt("invite.expiry-seconds", 60);
-        this.leaderboardSize = Math.max(1, c.getInt("leaderboard.size", 10));
-        this.resetConfirmSeconds = Math.max(1, c.getInt("reset.confirm-seconds", 30));
-
-        this.worldSettings = readWorldSettings(c);
-    }
-
-    private StorageSettings readStorage(ConfigurationSection storage) {
+        ConfigurationSection storage = c.getConfigurationSection("storage");
         StorageType type = StorageType.from(storage.getString("type", "SQLITE"));
         StorageSettings.Builder b = StorageSettings.builder(type)
                 .filePath(storage.getString("file", "plugins/BoxSMP/boxsmp.db"))
@@ -83,68 +73,50 @@ public final class PluginConfig {
                 b.property(key, props.getString(key));
             }
         }
-        return b.build();
-    }
+        this.storageSettings = b.build();
+        this.storageThreads = Math.max(1, storage.getInt("threads", 4));
 
-    private WorldSettings readWorldSettings(FileConfiguration c) {
-        ConfigurationSection world = section(c, "world");
-        String backend = world.getString("backend", "auto");
-        World.Environment environment = parseEnvironment(world.getString("environment", "NORMAL"));
-        String difficulty = world.getString("difficulty", "normal").toLowerCase(Locale.ROOT);
-        boolean pvp = world.getBoolean("pvp", false);
-        boolean allowMonsters = world.getBoolean("allow-monsters", true);
-        boolean allowAnimals = world.getBoolean("allow-animals", true);
-        String defaultBiome = world.getString("default-biome", "minecraft:plains");
+        this.boxWorld = c.getString("box-world", "world");
 
-        ConfigurationSection spawn = section(world, "spawn");
-        int spawnX = spawn.getInt("x", 0);
-        int spawnY = spawn.getInt("y", 64);
-        int spawnZ = spawn.getInt("z", 0);
+        ConfigurationSection spawn = c.getConfigurationSection("spawn-region");
+        String spawnWorld = spawn.getString("world", boxWorld);
+        this.spawnRegion = new Region(spawnWorld,
+                spawn.getInt("min.x"), spawn.getInt("min.z"),
+                spawn.getInt("max.x"), spawn.getInt("max.z"));
+        this.spawnSafeDistance = spawn.getInt("safe-distance", 2000);
 
-        ConfigurationSection platform = section(world, "platform");
-        Material platformMaterial = matchMaterial(platform.getString("material", "GRASS_BLOCK"), Material.GRASS_BLOCK);
-        int platformRadius = Math.max(1, platform.getInt("radius", 2));
-
-        boolean treeEnabled = c.getBoolean("starter.tree.enabled", true);
-        TreeType treeType = parseTreeType(c.getString("starter.tree.type", "TREE"));
-        boolean chestEnabled = c.getBoolean("starter.chest.enabled", true);
-        List<ItemStack> chestItems = parseItems(c.getMapList("starter.chest.items"));
-        if (chestEnabled && chestItems.isEmpty()) {
-            chestItems = parseItems(bundledMapList("starter.chest.items"));
-            if (!chestItems.isEmpty()) {
-                plugin.getLogger().warning("starter.chest.items was empty or malformed on disk; using bundled defaults.");
-            }
+        ConfigurationSection alloc = c.getConfigurationSection("allocation");
+        this.gridSpacing = Math.max(256, alloc.getInt("spacing", 512));
+        this.floorY = alloc.getInt("floor-y", 100);
+        this.floorMaterial = Material.matchMaterial(alloc.getString("floor-material", "GRASS_BLOCK"));
+        if (floorMaterial == null) {
+            floorMaterial = Material.GRASS_BLOCK;
         }
 
-        return new WorldSettings(backend, environment, difficulty, pvp, allowMonsters, allowAnimals,
-                defaultBiome, spawnX, spawnY, spawnZ, platformMaterial, platformRadius,
-                chestEnabled, chestItems, treeEnabled, treeType);
-    }
+        ConfigurationSection eco = c.getConfigurationSection("economy");
+        this.economyEnabled = eco.getBoolean("enabled", true);
+        this.baseCost = eco.getDouble("base-cost", 1000.0);
+        this.costMultiplier = eco.getDouble("multiplier", 1.15);
 
-    private ConfigurationSection section(ConfigurationSection parent, String path) {
-        ConfigurationSection child = parent.getConfigurationSection(path);
-        return child != null ? child : parent.createSection(path);
-    }
+        this.inviteExpirySeconds = c.getInt("invite.expiry-seconds", 60);
+        this.blocksPerTick = Math.max(1000, c.getInt("region-clear.blocks-per-tick", 20_000));
+        this.leaderboardSize = Math.max(1, c.getInt("leaderboard.size", 10));
+        this.resetConfirmSeconds = Math.max(1, c.getInt("reset.confirm-seconds", 30));
+        this.waterClearance = Math.max(0, c.getInt("safe-spawn.water-clearance", 3));
+        this.siteMaxAttempts = Math.max(1, c.getInt("site-search.max-attempts", 32));
 
-    private World.Environment parseEnvironment(String name) {
-        try {
-            return World.Environment.valueOf(name.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return World.Environment.NORMAL;
-        }
+        this.starterTreeEnabled = c.getBoolean("starter.tree.enabled", true);
+        this.starterTreeType = parseTreeType(c.getString("starter.tree.type", "TREE"));
+        this.starterChestEnabled = c.getBoolean("starter.chest.enabled", true);
+        this.starterChestItems = parseItems(c.getMapList("starter.chest.items"));
     }
 
     private TreeType parseTreeType(String name) {
         try {
             return TreeType.valueOf(name.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException ex) {
             return TreeType.TREE;
         }
-    }
-
-    private Material matchMaterial(String name, Material fallback) {
-        Material material = Material.matchMaterial(name);
-        return material == null || material.isAir() ? fallback : material;
     }
 
     private List<ItemStack> parseItems(List<Map<?, ?>> raw) {
@@ -160,19 +132,6 @@ public final class PluginConfig {
         return items;
     }
 
-    private List<Map<?, ?>> bundledMapList(String path) {
-        InputStream in = plugin.getResource("config.yml");
-        if (in == null) {
-            return List.of();
-        }
-        try (InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-            return YamlConfiguration.loadConfiguration(reader).getMapList(path);
-        } catch (IOException e) {
-            plugin.getLogger().warning("Could not read bundled config.yml for path " + path + ": " + e.getMessage());
-            return List.of();
-        }
-    }
-
     public double expansionCost(int currentLevel) {
         return baseCost * Math.pow(costMultiplier, Math.max(0, currentLevel - 1));
     }
@@ -185,12 +144,28 @@ public final class PluginConfig {
         return storageThreads;
     }
 
-    public String spawnWorld() {
-        return spawnWorld;
+    public String boxWorld() {
+        return boxWorld;
     }
 
-    public String slimeFilePath() {
-        return storageSettings.filePath();
+    public Region spawnRegion() {
+        return spawnRegion;
+    }
+
+    public int spawnSafeDistance() {
+        return spawnSafeDistance;
+    }
+
+    public int gridSpacing() {
+        return gridSpacing;
+    }
+
+    public int floorY() {
+        return floorY;
+    }
+
+    public Material floorMaterial() {
+        return floorMaterial;
     }
 
     public boolean economyEnabled() {
@@ -201,6 +176,10 @@ public final class PluginConfig {
         return inviteExpirySeconds;
     }
 
+    public int blocksPerTick() {
+        return blocksPerTick;
+    }
+
     public int leaderboardSize() {
         return leaderboardSize;
     }
@@ -209,7 +188,27 @@ public final class PluginConfig {
         return resetConfirmSeconds;
     }
 
-    public WorldSettings worldSettings() {
-        return worldSettings;
+    public int waterClearance() {
+        return waterClearance;
+    }
+
+    public int siteMaxAttempts() {
+        return siteMaxAttempts;
+    }
+
+    public boolean starterTreeEnabled() {
+        return starterTreeEnabled;
+    }
+
+    public TreeType starterTreeType() {
+        return starterTreeType;
+    }
+
+    public boolean starterChestEnabled() {
+        return starterChestEnabled;
+    }
+
+    public List<ItemStack> starterChestItems() {
+        return starterChestItems;
     }
 }
