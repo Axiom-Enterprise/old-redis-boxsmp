@@ -1,6 +1,5 @@
 package com.boxsmp.plugin.region;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -12,21 +11,26 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 
 public final class SpawnListener implements Listener {
 
-    private static Location spawn() {
-        return Bukkit.getWorlds().getFirst().getSpawnLocation();
+    private final SpawnService spawns;
+
+    public SpawnListener(SpawnService spawns) {
+        this.spawns = spawns;
     }
 
     @EventHandler
-    public void onFirstJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        if (!player.hasPlayedBefore()) {
-            player.teleport(spawn());
+    public void onJoin(PlayerJoinEvent event) {
+        Location spawn = spawns.get();
+        if (spawn != null) {
+            event.getPlayer().teleport(spawn);
         }
     }
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
-        event.setRespawnLocation(spawn());
+        Location spawn = spawns.get();
+        if (spawn != null) {
+            event.setRespawnLocation(spawn);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -34,11 +38,23 @@ public final class SpawnListener implements Listener {
         if (event.getCause() != EntityDamageEvent.DamageCause.VOID) {
             return;
         }
+
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
+
+        if (player.isFlying()) {
+            return;
+        }
+
+        Location spawn = spawns.get();
+
+        if (spawn == null) {
+            return;
+        }
+
         event.setCancelled(true);
         player.setFallDistance(0f);
-        player.teleport(spawn());
+        player.teleport(spawn);
     }
 }

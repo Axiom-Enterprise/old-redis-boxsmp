@@ -8,6 +8,7 @@ import com.boxsmp.plugin.config.Messages;
 import com.boxsmp.plugin.gui.GuiContext;
 import com.boxsmp.plugin.invite.InviteService;
 import com.boxsmp.plugin.region.BypassService;
+import com.boxsmp.plugin.region.SpawnService;
 import com.boxsmp.plugin.util.PlayerLookup;
 import com.boxsmp.plugin.util.Sync;
 import org.bukkit.Bukkit;
@@ -36,7 +37,7 @@ public final class CommandRegistrar {
 
     public static void register(JavaPlugin plugin, BoxService service, BoxStore store, Messages messages,
                                 GuiContext gui, BypassService bypass, InviteService invites,
-                                Sync sync, Runnable onReload) {
+                                SpawnService spawns, Sync sync, Runnable onReload) {
         Lamp<BukkitCommandActor> lamp = BukkitLamp.builder(plugin)
                 .suggestionProviders(providers -> {
                     providers.addProviderForAnnotation(PlayerNames.class,
@@ -53,6 +54,7 @@ public final class CommandRegistrar {
         lamp.register(new BoxCommands(service, messages, gui));
         lamp.register(new BoxAdminCommands(service, store, messages, bypass, sync, onReload));
         lamp.register(new HomeCommands(service));
+        lamp.register(new SpawnCommands(spawns, messages));
     }
 
     private static Collection<String> onlineNames() {

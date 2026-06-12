@@ -7,8 +7,6 @@ import com.boxsmp.plugin.config.Messages;
 import com.boxsmp.plugin.region.BypassService;
 import com.boxsmp.plugin.util.PlayerLookup;
 import com.boxsmp.plugin.util.Sync;
-import org.bukkit.Bukkit;
-import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import revxrsal.commands.annotation.Command;
@@ -16,7 +14,6 @@ import revxrsal.commands.annotation.Subcommand;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 

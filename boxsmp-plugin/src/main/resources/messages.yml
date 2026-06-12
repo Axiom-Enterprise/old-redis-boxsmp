@@ -88,5 +88,10 @@ admin:
   teleported: "&aTeleported to &e{target}&a."
   info: "&7Box &e{name}&7 | owner &e{owner}&7 | lvl &e{level}&7 | size &e{size}&7 | members &e{members}&7 | bans &e{bans}&7 | rank &e{rank}"
 
+spawn:
+  set: "&aServer spawn point set to your current location."
+  teleported: "&aTeleported to spawn."
+  not-set: "&cThe spawn point has not been set yet."
+
 protection:
   denied: "&cYou cannot do that inside another player's box."

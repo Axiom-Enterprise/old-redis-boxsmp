@@ -19,6 +19,7 @@ import com.boxsmp.plugin.region.BypassService;
 import com.boxsmp.plugin.region.PlayerSessionListener;
 import com.boxsmp.plugin.region.ProtectionListener;
 import com.boxsmp.plugin.region.SpawnListener;
+import com.boxsmp.plugin.region.SpawnService;
 import com.boxsmp.plugin.util.Sync;
 import com.boxsmp.plugin.world.BorderService;
 import com.boxsmp.plugin.world.BoxChunkService;
@@ -42,6 +43,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
     private BoxStore store;
     private InviteService invites;
     private EconomyHook economy;
+    private SpawnService spawns;
 
     @Override
     public void onEnable() {
@@ -77,6 +79,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
         economy.setup(this);
         this.invites = new InviteService(config.inviteExpirySeconds());
         BypassService bypass = new BypassService();
+        this.spawns = new SpawnService(this, config.boxWorld());
 
         BoxService boxService = new BoxService(this, config, store, allocator, terrain,
                 borders, economy, invites, messages, sync);
@@ -115,7 +118,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
         pm.registerEvents(new ProtectionListener(store, bypass, messages), this);
         pm.registerEvents(new PlayerSessionListener(bypass, invites), this);
         pm.registerEvents(new BoxPresenceListener(store, chunkService, borders), this);
-        pm.registerEvents(new SpawnListener(), this);
+        pm.registerEvents(new SpawnListener(spawns), this);
     }
 
     private void ensureBoxWorld(String name) {
@@ -134,7 +137,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
 
     private void registerCommands(BoxService boxService, GuiContext gui, BoxStore store,
                                   BypassService bypass, Sync sync) {
-        CommandRegistrar.register(this, boxService, store, messages, gui, bypass, invites, sync, () -> {
+        CommandRegistrar.register(this, boxService, store, messages, gui, bypass, invites, spawns, sync, () -> {
             config.reload();
             messages.reload();
             guiConfig.reload();
