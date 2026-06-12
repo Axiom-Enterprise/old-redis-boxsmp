@@ -91,11 +91,17 @@ public final class BoxPresenceListener implements Listener {
         releaseIfEmpty(previous);
     }
 
-    // Death/respawn and dimension changes make the client drop the per-player
-    // world border, so reapply it once the player is at their new location.
-    // The respawn location isn't live until after the event, hence the +1 tick.
-    @EventHandler(priority = EventPriority.MONITOR)
+    // On death, send the player back to the global spawn (box chunks stay unloaded
+    // until /box go, so respawning inside a box is inconsistent with the join flow).
+    // Death/dimension changes also make the client drop the per-player world border,
+    // so reapply it once the player is at their new location — the respawn location
+    // isn't live until after the event, hence the +1 tick.
+    @EventHandler(priority = EventPriority.HIGH)
     public void onRespawn(PlayerRespawnEvent event) {
+        Location spawn = config.serverSpawn();
+        if (spawn != null) {
+            event.setRespawnLocation(spawn);
+        }
         Player player = event.getPlayer();
         Bukkit.getScheduler().runTask(plugin, () -> update(player, player.getLocation()));
     }

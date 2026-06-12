@@ -30,6 +30,12 @@ public final class BoxStore {
     // server thread (allocation, async chunk callbacks and indexing all run there),
     // so a plain set is enough — no atomics needed.
     private final Set<Long> reservedCells = new HashSet<>();
+    // Cells a box once stood on and then vacated (reset/disband/delete). Their
+    // terrain may have been dug or built below the natural floor, which Paper 1.21
+    // cannot regenerate, so they are never handed out again — every new or reset
+    // box lands on untouched, ungriefed land. Seeded from storage on startup, so
+    // the guarantee survives restarts. Read on async load + main thread → concurrent.
+    private final Set<Long> consumedCells = ConcurrentHashMap.newKeySet();
 
     public BoxStore(BoxRepository repository, GridSpace grid) {
         this.repository = repository;
@@ -37,11 +43,13 @@ public final class BoxStore {
     }
 
     public CompletableFuture<Void> loadAll() {
-        return repository.findAll().thenAccept(boxes -> {
-            for (Box box : boxes) {
+        CompletableFuture<Void> boxes = repository.findAll().thenAccept(list -> {
+            for (Box box : list) {
                 index(box);
             }
         });
+        CompletableFuture<Void> consumed = repository.findConsumedCells().thenAccept(consumedCells::addAll);
+        return CompletableFuture.allOf(boxes, consumed);
     }
 
     public Optional<Box> byId(UUID id) {
@@ -75,11 +83,32 @@ public final class BoxStore {
         return new HashSet<>(byCell.keySet());
     }
 
-    /** Occupied cells plus those reserved by an in-flight creation. */
+    /**
+     * Cells the allocator must avoid: live boxes, in-flight reservations, and
+     * every cell ever vacated (consumed) — so a new or reset box never lands on
+     * previously-used, possibly griefed terrain.
+     */
     public Set<Long> occupiedOrReservedCells() {
         Set<Long> snapshot = new HashSet<>(byCell.keySet());
         snapshot.addAll(reservedCells);
+        snapshot.addAll(consumedCells);
         return snapshot;
+    }
+
+    /**
+     * Marks a vacated cell as permanently off-limits and persists it. Call this
+     * whenever a box leaves a cell (reset relocate, disband, admin delete) so the
+     * cell is never reallocated. Main-thread only.
+     */
+    public void markConsumed(long cellKey) {
+        if (consumedCells.add(cellKey)) {
+            repository.saveConsumedCell(cellKey);
+        }
+    }
+
+    /** Grid cell key for a box's current position. */
+    public long cellKeyOf(Box box) {
+        return GridSpace.key(box.gridX(), box.gridZ());
     }
 
     /**

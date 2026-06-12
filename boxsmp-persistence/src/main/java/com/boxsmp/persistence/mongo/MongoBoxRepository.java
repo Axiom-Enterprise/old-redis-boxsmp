@@ -19,8 +19,10 @@ import org.bson.conversions.Bson;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -30,12 +32,14 @@ public final class MongoBoxRepository implements BoxRepository {
 
     private final MongoClient client;
     private final MongoCollection<Document> collection;
+    private final MongoCollection<Document> consumedCells;
     private final Executor executor;
 
     public MongoBoxRepository(String uri, String database, String collectionName, Executor executor) {
         this.client = MongoClients.create(uri);
         MongoDatabase db = client.getDatabase(database);
         this.collection = db.getCollection(collectionName);
+        this.consumedCells = db.getCollection(collectionName + "_consumed_cells");
         this.executor = executor;
     }
 
@@ -59,6 +63,25 @@ public final class MongoBoxRepository implements BoxRepository {
     @Override
     public CompletableFuture<Void> delete(UUID boxId) {
         return runAsync(() -> collection.deleteOne(Filters.eq("_id", boxId.toString())));
+    }
+
+    @Override
+    public CompletableFuture<Void> saveConsumedCell(long cellKey) {
+        return runAsync(() -> consumedCells.replaceOne(
+                Filters.eq("_id", cellKey),
+                new Document("_id", cellKey),
+                new ReplaceOptions().upsert(true)));
+    }
+
+    @Override
+    public CompletableFuture<Set<Long>> findConsumedCells() {
+        return supplyAsync(() -> {
+            Set<Long> cells = new HashSet<>();
+            for (Document doc : consumedCells.find()) {
+                cells.add(doc.getLong("_id"));
+            }
+            return cells;
+        });
     }
 
     @Override

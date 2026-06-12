@@ -16,9 +16,11 @@ import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -81,6 +83,33 @@ public final class JdbcBoxRepository implements BoxRepository {
             } finally {
                 connection.setAutoCommit(previousAutoCommit);
             }
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> saveConsumedCell(long cellKey) {
+        // INSERT OR IGNORE semantics via a guarded insert: the PK rejects dupes,
+        // so swallow the duplicate-key path by checking existence first.
+        return runAsync(connection -> execUpdate(connection,
+                "INSERT INTO boxsmp_consumed_cells (cell_key) "
+                        + "SELECT ? WHERE NOT EXISTS (SELECT 1 FROM boxsmp_consumed_cells WHERE cell_key = ?)",
+                ps -> {
+                    ps.setLong(1, cellKey);
+                    ps.setLong(2, cellKey);
+                }));
+    }
+
+    @Override
+    public CompletableFuture<Set<Long>> findConsumedCells() {
+        return supplyAsync(connection -> {
+            Set<Long> cells = new HashSet<>();
+            try (var ps = connection.prepareStatement("SELECT cell_key FROM boxsmp_consumed_cells");
+                 var rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    cells.add(rs.getLong("cell_key"));
+                }
+            }
+            return cells;
         });
     }
 

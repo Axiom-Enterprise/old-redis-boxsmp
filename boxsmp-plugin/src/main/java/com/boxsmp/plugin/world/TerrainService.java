@@ -108,19 +108,39 @@ public final class TerrainService {
         return regionSpawn(world, region, centerX, centerZ);
     }
 
-    /** No water/lava anywhere on the surface of the cell's 16x16 chunk. */
+    /** Sampling stride for the dryness scan: every Nth column on each axis. */
+    private static final int DRY_SAMPLE_STEP = 2;
+
+    /**
+     * No water/lava on the surface of the cell's 16x16 chunk. Samples every
+     * {@link #DRY_SAMPLE_STEP}th column (8x8 = 64 probes instead of 256) — enough
+     * to catch any pond/lake while doing a quarter of the per-column height lookups.
+     * The sample grid is offset by one so it never sits flush against the chunk
+     * edge, and the four corners are always probed so a wet corner can't slip past.
+     */
     private boolean chunkIsDry(World world, int centerX, int centerZ) {
         int baseX = (centerX >> 4) << 4;
         int baseZ = (centerZ >> 4) << 4;
-        for (int x = baseX; x < baseX + 16; x++) {
-            for (int z = baseZ; z < baseZ + 16; z++) {
-                Material top = world.getHighestBlockAt(x, z).getType();
-                if (top == Material.WATER || top == Material.LAVA) {
+        for (int dx = 1; dx < 16; dx += DRY_SAMPLE_STEP) {
+            for (int dz = 1; dz < 16; dz += DRY_SAMPLE_STEP) {
+                if (isWet(world, baseX + dx, baseZ + dz)) {
                     return false;
                 }
             }
         }
+        // Edges/corners fall outside the offset sample grid; probe them explicitly.
+        for (int d = 0; d < 16; d += DRY_SAMPLE_STEP) {
+            if (isWet(world, baseX + d, baseZ) || isWet(world, baseX + d, baseZ + 15)
+                    || isWet(world, baseX, baseZ + d) || isWet(world, baseX + 15, baseZ + d)) {
+                return false;
+            }
+        }
         return true;
+    }
+
+    private boolean isWet(World world, int x, int z) {
+        Material top = world.getHighestBlockAt(x, z).getType();
+        return top == Material.WATER || top == Material.LAVA;
     }
 
     /**

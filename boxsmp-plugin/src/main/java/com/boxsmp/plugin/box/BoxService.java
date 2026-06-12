@@ -166,9 +166,20 @@ public final class BoxService {
         if (owned.isEmpty()) {
             return;
         }
-        Box box = owned.get();
+        eraseBox(owned.get());
+        messages.send(player, "box.disbanded");
+    }
 
-        Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
+    /**
+     * Removes a box for good: evacuates everyone inside to spawn, strips the build
+     * back to natural ground (same wipe as reset) and deletes the box — index,
+     * persistence and name — so nothing of it remains.
+     */
+    private void eraseBox(Box box) {
+        World world = Bukkit.getWorld(box.world());
+        Location spawn = holdingSpawn();
+        Region region = box.region();
+        int floorY = world == null ? 0 : resetFloorY(world, box); // read before unindex clears the home
         for (var m : box.members()) {
             Player member = Bukkit.getPlayer(m.playerId());
             if (member != null) {
@@ -178,9 +189,13 @@ public final class BoxService {
                 }
             }
         }
+        if (world != null) {
+            terrain.clearAbove(world, region, floorY); // wipe the abandoned build (background)
+        }
+        long cell = store.cellKeyOf(box);
         store.unindex(box);
+        store.markConsumed(cell); // never reuse this patch — it may be dug below the floor
         store.deletePersistent(box.id());
-        messages.send(player, "box.disbanded");
     }
 
     public void reset(Player player) {
@@ -276,15 +291,23 @@ public final class BoxService {
         }
         recordReset(player.getUniqueId());
         messages.send(player, "box.clearing");
+        relocateBox(box, world, player);
+    }
 
-        // Reset moves the box to a fresh, untouched natural site so it always sits
-        // on normal terrain (Paper 1.21 can't regenerate a chunk in place), strips
-        // the old build back to the natural ground, and drops the level to 1. The
-        // new cell is reserved atomically, so a reset can never collide with another box.
+    /**
+     * Moves a box to a fresh, untouched natural site so it always sits on normal
+     * terrain (Paper 1.21 can't regenerate a chunk in place), strips the old build
+     * back to natural ground, drops the level to 1, and marks the old cell consumed
+     * so it is never reused. The new cell is reserved atomically, so a reset can
+     * never collide with another box. {@code initiator} (may be null) is the player
+     * to teleport in and message on success; otherwise the box owner is used.
+     */
+    private void relocateBox(Box box, World world, Player initiator) {
         terrain.findSite(allocator, store.occupiedOrReservedCells(), reservation()).thenAccept(site -> {
             Region oldRegion = box.region();
             int oldFloorY = resetFloorY(world, box); // read before relocate() clears the home
-            Location holding = Bukkit.getWorlds().getFirst().getSpawnLocation();
+            long oldCell = store.cellKeyOf(box);
+            Location holding = holdingSpawn();
             for (var m : box.members()) {
                 Player member = Bukkit.getPlayer(m.playerId());
                 if (member != null && insideBox(member, box)) {
@@ -295,6 +318,7 @@ public final class BoxService {
             terrain.clearAbove(world, oldRegion, oldFloorY); // remove the abandoned build (background)
 
             store.unindex(box);
+            store.markConsumed(oldCell); // old patch may be dug below the floor — never reuse it
             box.relocate(site.gridX(), site.gridZ(), site.centerX(), site.centerZ());
             box.level(1);
             box.home(homeAt(site.spawn()));
@@ -302,19 +326,26 @@ public final class BoxService {
             store.save(box);
 
             terrain.placeStarter(box, site.spawn());
-            if (player.isOnline()) {
-                player.teleportAsync(site.spawn()).thenRun(() -> {
-                    borders.show(player, box);
-                    messages.send(player, "box.reset");
+            Player target = initiator != null ? initiator : Bukkit.getPlayer(box.owner());
+            if (target != null && target.isOnline()) {
+                target.teleportAsync(site.spawn()).thenRun(() -> {
+                    borders.show(target, box);
+                    messages.send(target, "box.reset");
                 });
             }
         }).exceptionally(error -> {
-            plugin.getLogger().severe("Box reset failed for " + player.getName() + ": " + error.getMessage());
-            if (player.isOnline()) {
-                messages.send(player, "box.reset-failed");
+            plugin.getLogger().severe("Box reset failed for box " + box.name() + ": " + error.getMessage());
+            if (initiator != null && initiator.isOnline()) {
+                messages.send(initiator, "box.reset-failed");
             }
             return null;
         });
+    }
+
+    /** Holding/teleport-out point: the configured server spawn, else the world spawn. */
+    private Location holdingSpawn() {
+        Location spawn = config.serverSpawn();
+        return spawn != null ? spawn : Bukkit.getWorlds().getFirst().getSpawnLocation();
     }
 
     public void leave(Player player) {
@@ -637,23 +668,21 @@ public final class BoxService {
     }
 
     public void adminDelete(Box box) {
-        Location spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
-        for (var m : box.members()) {
-            Player member = Bukkit.getPlayer(m.playerId());
-            if (member != null) {
-                borders.clear(member);
-                if (insideBox(member, box)) {
-                    member.teleport(spawn);
-                }
-            }
-        }
-        store.unindex(box);
-        store.deletePersistent(box.id());
+        eraseBox(box);
     }
 
+    /**
+     * Admin reset: same as a player's {@code /box reset} — relocates the box to a
+     * fresh natural site, wipes the old build and drops it to level 1 — so the box
+     * actually moves to clean terrain instead of merely resetting its level.
+     */
     public void adminReset(Box box) {
-        box.level(1);
-        store.save(box);
+        World world = Bukkit.getWorld(box.world());
+        if (world == null) {
+            plugin.getLogger().warning("Admin reset skipped: box world not loaded for " + box.name());
+            return;
+        }
+        relocateBox(box, world, null);
     }
 
     public void teleportTo(Player player, Box box) {

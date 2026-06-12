@@ -48,6 +48,12 @@ final class SqlSchema {
                     banned_at   BIGINT NOT NULL,
                     PRIMARY KEY (box_id, player_id)
                 )
+                """,
+                """
+                CREATE TABLE IF NOT EXISTS boxsmp_consumed_cells (
+                    cell_key    BIGINT NOT NULL,
+                    PRIMARY KEY (cell_key)
+                )
                 """
         };
     }
