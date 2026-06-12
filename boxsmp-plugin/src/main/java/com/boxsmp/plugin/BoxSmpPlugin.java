@@ -18,6 +18,7 @@ import com.boxsmp.plugin.region.BoxPresenceListener;
 import com.boxsmp.plugin.region.BypassService;
 import com.boxsmp.plugin.region.PlayerSessionListener;
 import com.boxsmp.plugin.region.ProtectionListener;
+import com.boxsmp.plugin.region.SpawnListener;
 import com.boxsmp.plugin.util.Sync;
 import com.boxsmp.plugin.world.BorderService;
 import com.boxsmp.plugin.world.BoxChunkService;
@@ -114,6 +115,7 @@ public final class BoxSmpPlugin extends JavaPlugin {
         pm.registerEvents(new ProtectionListener(store, bypass, messages), this);
         pm.registerEvents(new PlayerSessionListener(bypass, invites), this);
         pm.registerEvents(new BoxPresenceListener(store, chunkService, borders), this);
+        pm.registerEvents(new SpawnListener(), this);
     }
 
     private void ensureBoxWorld(String name) {
