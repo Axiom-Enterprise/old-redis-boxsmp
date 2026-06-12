@@ -79,8 +79,17 @@ public final class TerrainService {
             return attempt(allocator, tried, reservation, remaining);
         }
         World world = world();
-        CompletableFuture<Site> result = world.getChunkAtAsync(cell.centerX() >> 4, cell.centerZ() >> 4)
-                .thenCompose(chunk -> {
+        // evaluate() scans the level-1 square and probes ±waterClearance around each
+        // candidate column; near a chunk edge those reads spill into neighbour chunks.
+        // Load the whole scan span (region + clearance) so none force-load on the main
+        // thread, instead of only the centre chunk.
+        int clearance = config.waterClearance() + 1;
+        Region scan = Region.square(world.getName(), cell.centerX(), cell.centerZ(),
+                BoxDimensions.sideForLevel(1));
+        Region scanSpan = new Region(scan.world(), scan.minX() - clearance, scan.minZ() - clearance,
+                scan.maxX() + clearance, scan.maxZ() + clearance);
+        CompletableFuture<Site> result = loadRegionChunks(world, scanSpan)
+                .thenCompose(loaded -> {
                     Location spawn = evaluate(world, cell.centerX(), cell.centerZ());
                     if (spawn != null || remaining <= 1) {
                         Location chosen = spawn != null ? spawn : surfaceCenter(world, cell.centerX(), cell.centerZ());
@@ -151,10 +160,36 @@ public final class TerrainService {
         World world = world();
         int cx = box.centerX();
         int cz = box.centerZ();
-        return world.getChunkAtAsync(cx >> 4, cz >> 4).thenApply(chunk -> {
-            Location safe = regionSpawn(world, box.region(), cx, cz);
+        Region region = box.region();
+        // regionSpawn() scans getHighestBlockAt/getBlockAt outward across the whole
+        // claim (up to ~202x202 = 13x13 chunks). Loading only the centre chunk left
+        // every other column to be force-loaded synchronously on the main thread the
+        // moment the search expanded past it — that is the teleport ping spike.
+        // Pre-load every chunk the region spans so all reads hit resident chunks.
+        return loadRegionChunks(world, region).thenApply(v -> {
+            Location safe = regionSpawn(world, region, cx, cz);
             return safe != null ? safe : surfaceCenter(world, cx, cz);
         });
+    }
+
+    /**
+     * Loads every chunk a region spans through Paper's async chunk system, so the
+     * synchronous block/height reads that follow never force-load on the main
+     * thread. Already-resident chunks complete instantly (the common case when
+     * this follows {@code /box go}, which pre-loads the same span).
+     */
+    private CompletableFuture<Void> loadRegionChunks(World world, Region region) {
+        int minCX = region.minX() >> 4;
+        int minCZ = region.minZ() >> 4;
+        int maxCX = region.maxX() >> 4;
+        int maxCZ = region.maxZ() >> 4;
+        List<CompletableFuture<?>> pending = new java.util.ArrayList<>();
+        for (int cx = minCX; cx <= maxCX; cx++) {
+            for (int cz = minCZ; cz <= maxCZ; cz++) {
+                pending.add(world.getChunkAtAsync(cx, cz));
+            }
+        }
+        return CompletableFuture.allOf(pending.toArray(new CompletableFuture[0]));
     }
 
     private Location regionSpawn(World world, Region region, int centerX, int centerZ) {

@@ -179,23 +179,30 @@ public final class BoxService {
         World world = Bukkit.getWorld(box.world());
         Location spawn = holdingSpawn();
         Region region = box.region();
-        int floorY = world == null ? 0 : resetFloorY(world, box); // read before unindex clears the home
-        for (var m : box.members()) {
-            Player member = Bukkit.getPlayer(m.playerId());
-            if (member != null) {
-                borders.clear(member);
-                if (insideBox(member, box)) {
-                    member.teleport(spawn);
+        // resetFloorY reads the stored home now (still indexed); its corner chunk
+        // loads are async, so the rest runs in the continuation. Stored-home boxes
+        // complete inline (synchronously) — only the legacy fallback defers.
+        CompletableFuture<Integer> floorFuture = world == null
+                ? CompletableFuture.completedFuture(0)
+                : resetFloorY(world, box);
+        floorFuture.thenAccept(floorY -> {
+            for (var m : box.members()) {
+                Player member = Bukkit.getPlayer(m.playerId());
+                if (member != null) {
+                    borders.clear(member);
+                    if (insideBox(member, box)) {
+                        member.teleport(spawn);
+                    }
                 }
             }
-        }
-        if (world != null) {
-            terrain.clearAbove(world, region, floorY); // wipe the abandoned build (background)
-        }
-        long cell = store.cellKeyOf(box);
-        store.unindex(box);
-        store.markConsumed(cell); // never reuse this patch — it may be dug below the floor
-        store.deletePersistent(box.id());
+            if (world != null) {
+                terrain.clearAbove(world, region, floorY); // wipe the abandoned build (background)
+            }
+            long cell = store.cellKeyOf(box);
+            store.unindex(box);
+            store.markConsumed(cell); // never reuse this patch — it may be dug below the floor
+            store.deletePersistent(box.id());
+        });
     }
 
     public void reset(Player player) {
@@ -303,36 +310,40 @@ public final class BoxService {
      * to teleport in and message on success; otherwise the box owner is used.
      */
     private void relocateBox(Box box, World world, Player initiator) {
-        terrain.findSite(allocator, store.occupiedOrReservedCells(), reservation()).thenAccept(site -> {
+        terrain.findSite(allocator, store.occupiedOrReservedCells(), reservation()).thenCompose(site -> {
             Region oldRegion = box.region();
-            int oldFloorY = resetFloorY(world, box); // read before relocate() clears the home
-            long oldCell = store.cellKeyOf(box);
-            Location holding = holdingSpawn();
-            for (var m : box.members()) {
-                Player member = Bukkit.getPlayer(m.playerId());
-                if (member != null && insideBox(member, box)) {
-                    borders.clear(member);
-                    member.teleport(holding);
+            // resetFloorY reads the stored home now (before relocate() clears it);
+            // its corner chunk loads are async, so the relocate body runs in the
+            // continuation. thenCompose keeps the failure visible to exceptionally.
+            return resetFloorY(world, box).thenAccept(oldFloorY -> {
+                long oldCell = store.cellKeyOf(box);
+                Location holding = holdingSpawn();
+                for (var m : box.members()) {
+                    Player member = Bukkit.getPlayer(m.playerId());
+                    if (member != null && insideBox(member, box)) {
+                        borders.clear(member);
+                        member.teleport(holding);
+                    }
                 }
-            }
-            terrain.clearAbove(world, oldRegion, oldFloorY); // remove the abandoned build (background)
+                terrain.clearAbove(world, oldRegion, oldFloorY); // remove the abandoned build (background)
 
-            store.unindex(box);
-            store.markConsumed(oldCell); // old patch may be dug below the floor — never reuse it
-            box.relocate(site.gridX(), site.gridZ(), site.centerX(), site.centerZ());
-            box.level(1);
-            box.home(homeAt(site.spawn()));
-            store.index(box); // claims the new cell, releases the reservation
-            store.save(box);
+                store.unindex(box);
+                store.markConsumed(oldCell); // old patch may be dug below the floor — never reuse it
+                box.relocate(site.gridX(), site.gridZ(), site.centerX(), site.centerZ());
+                box.level(1);
+                box.home(homeAt(site.spawn()));
+                store.index(box); // claims the new cell, releases the reservation
+                store.save(box);
 
-            terrain.placeStarter(box, site.spawn());
-            Player target = initiator != null ? initiator : Bukkit.getPlayer(box.owner());
-            if (target != null && target.isOnline()) {
-                target.teleportAsync(site.spawn()).thenRun(() -> {
-                    borders.show(target, box);
-                    messages.send(target, "box.reset");
-                });
-            }
+                terrain.placeStarter(box, site.spawn());
+                Player target = initiator != null ? initiator : Bukkit.getPlayer(box.owner());
+                if (target != null && target.isOnline()) {
+                    target.teleportAsync(site.spawn()).thenRun(() -> {
+                        borders.show(target, box);
+                        messages.send(target, "box.reset");
+                    });
+                }
+            });
         }).exceptionally(error -> {
             plugin.getLogger().severe("Box reset failed for box " + box.name() + ": " + error.getMessage());
             if (initiator != null && initiator.isOnline()) {
@@ -711,18 +722,35 @@ public final class BoxService {
      * The Y to rebuild a reset platform at: the ground beneath the box's stored
      * spawn (set when the box was created), falling back to the natural surface
      * just outside the claim for legacy boxes that predate stored homes.
+     *
+     * <p>The stored-home path is instant. The legacy fallback probes the four
+     * claim corners with {@code getHighestBlockYAt}; those columns sit just
+     * outside the box and are often in chunks the player abandoned long ago, so
+     * the corner chunks are loaded asynchronously first — reading them straight
+     * off the main thread would force-load and stall the tick. The async-chunk
+     * future resolves on the main thread, so the height reads stay main-thread
+     * with the chunks resident.</p>
      */
-    private int resetFloorY(World world, Box box) {
+    private CompletableFuture<Integer> resetFloorY(World world, Box box) {
         Optional<BoxHome> home = box.home();
         if (home.isPresent()) {
-            return (int) Math.floor(home.get().y()) - 1;
+            return CompletableFuture.completedFuture((int) Math.floor(home.get().y()) - 1);
         }
         Region r = box.region();
-        return Math.min(
-                Math.min(world.getHighestBlockYAt(r.minX() - 2, r.minZ() - 2),
-                        world.getHighestBlockYAt(r.maxX() + 2, r.minZ() - 2)),
-                Math.min(world.getHighestBlockYAt(r.minX() - 2, r.maxZ() + 2),
-                        world.getHighestBlockYAt(r.maxX() + 2, r.maxZ() + 2)));
+        int[][] corners = {
+                {r.minX() - 2, r.minZ() - 2}, {r.maxX() + 2, r.minZ() - 2},
+                {r.minX() - 2, r.maxZ() + 2}, {r.maxX() + 2, r.maxZ() + 2}
+        };
+        List<CompletableFuture<?>> loads = new ArrayList<>(corners.length);
+        for (int[] c : corners) {
+            loads.add(world.getChunkAtAsync(c[0] >> 4, c[1] >> 4));
+        }
+        return CompletableFuture.allOf(loads.toArray(new CompletableFuture[0])).thenApply(v ->
+                Math.min(
+                        Math.min(world.getHighestBlockYAt(corners[0][0], corners[0][1]),
+                                world.getHighestBlockYAt(corners[1][0], corners[1][1])),
+                        Math.min(world.getHighestBlockYAt(corners[2][0], corners[2][1]),
+                                world.getHighestBlockYAt(corners[3][0], corners[3][1]))));
     }
 
     private Optional<Box> requireOwner(Player player) {
