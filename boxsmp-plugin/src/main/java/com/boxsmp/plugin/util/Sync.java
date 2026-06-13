@@ -23,6 +23,10 @@ public final class Sync {
         }
     }
 
+    public void later(long ticks, Runnable runnable) {
+        Bukkit.getScheduler().runTaskLater(plugin, runnable, ticks);
+    }
+
     public <T> void accept(CompletableFuture<T> future, Consumer<T> consumer) {
         future.whenComplete((value, error) -> run(() -> {
             if (error != null) {

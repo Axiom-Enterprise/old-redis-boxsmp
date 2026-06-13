@@ -61,7 +61,17 @@ public final class BoxPresenceListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        update(event.getPlayer(), event.getTo());
+        Player player = event.getPlayer();
+        Location to = event.getTo();
+        // The client wipes the per-player world border while it processes the
+        // teleport's reposition + chunk sync, so a border sent during this event
+        // gets overwritten. Defer a tick so ours lands after the client settles —
+        // this is the path that shows a box border to visitors arriving via /tpa.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                update(player, to);
+            }
+        });
     }
 
     @EventHandler

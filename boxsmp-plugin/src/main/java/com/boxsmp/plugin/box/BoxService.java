@@ -523,7 +523,8 @@ public final class BoxService {
         }
         BoxHome h = home.get();
         Location loc = new Location(Bukkit.getWorld(h.world()), h.x(), h.y(), h.z(), h.yaw(), h.pitch());
-        player.teleportAsync(loc);
+        Box box = current.get();
+        player.teleportAsync(loc).thenRun(() -> showBorderAfterTeleport(player, box));
         messages.send(player, "box.home-teleported");
     }
 
@@ -537,15 +538,28 @@ public final class BoxService {
         Optional<BoxHome> home = box.home();
         if (home.isPresent()) {
             BoxHome h = home.get();
-            player.teleportAsync(new Location(Bukkit.getWorld(h.world()), h.x(), h.y(), h.z(), h.yaw(), h.pitch()));
-            borders.show(player, box);
+            player.teleportAsync(new Location(Bukkit.getWorld(h.world()), h.x(), h.y(), h.z(), h.yaw(), h.pitch()))
+                    .thenRun(() -> showBorderAfterTeleport(player, box));
             messages.send(player, "box.teleported");
             return;
         }
         terrain.safeLocationAsync(box).thenAccept(loc -> {
-            player.teleportAsync(loc);
-            borders.show(player, box);
+            player.teleportAsync(loc).thenRun(() -> showBorderAfterTeleport(player, box));
             messages.send(player, "box.teleported");
+        });
+    }
+
+    /**
+     * Sends the box border one tick after the teleport future resolves. The vanilla
+     * client drops the per-player world border while it processes the teleport's
+     * position + chunk sync, so a border pushed before that completes gets wiped —
+     * deferring a tick guarantees ours is the last packet the client applies.
+     */
+    private void showBorderAfterTeleport(Player player, Box box) {
+        sync.later(1L, () -> {
+            if (player.isOnline()) {
+                borders.show(player, box);
+            }
         });
     }
 
